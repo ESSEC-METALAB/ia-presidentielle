@@ -175,6 +175,12 @@ bilingual on each claim record.
 
 ## Operational
 
+**Commits carry no AI attribution.** Never add `Co-Authored-By: Claude …` (or
+any other AI co-author or "Generated with" line) to a commit message in this
+repository. Commits are authored as `Teddy
+<308714208+teddyatessec@users.noreply.github.com>` and pushed with the
+`teddyatessec` GitHub account.
+
 **Never delete `data/observatoire.db` while a process holds it open.**
 Doing so, then starting a second writer on the same path, cost ~40 minutes and
 produced `sqlite3.OperationalError: disk I/O error` plus orphaned `seen` rows.
