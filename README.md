@@ -137,6 +137,7 @@ observatoire/
   fetch.py        Source dispatch → documents (tier 1-2) and leads (tier 3).
   transcript.py   YouTube caption cleaning, quote→timestamp, AI prefilter.
   transcribe.py   Video leads → documents: audio, speaker turns, attribution.
+  voiceprint.py   Which anonymous voice is a candidate: references and thresholds.
   extract.py      Chunking, batch submit/collect, provenance artifacts.
   clients.py      Provider batch clients. Shapes read from current API docs.
   lint.py         The quality gates. Every one fails the build.
@@ -215,7 +216,17 @@ ahead. **No model-extracted claim has been reviewed yet** — the six in
   on an M4 Pro: a 67-minute speech was transcribed in 8 minutes (Whisper tiny
   plus speaker separation) and extracted in 23 seconds (`qwen3:0.6b`). The
   0.6B model's only claim quoted the video's *title*, which is not in the
-  transcript, and the quote gate caught it. The speaker rule is unmeasured.
+  transcript, and the quote gate caught it.
+- **Speaker attribution is measured on speeches, provisional on interviews.**
+  A voice is named only when it matches the candidate's reference recordings
+  (`voice:` in `sources.yaml`). On held-out speeches of all 7 candidates the
+  embedder identified 7/7 (chunk EER 0.2%). On interviews, the thresholds were
+  set against what titles say, not against ears: `gold/voiceprint_labels.csv`
+  (58 blind clips, ~13 min of listening) must be labelled and scored with
+  `scripts/score_voiceprint_labels.py` before the video stage feeds the daily
+  review. Evidence and the options rejected (banner OCR, title rules) are in
+  `experiments/speaker_id/README.md`. The reference vectors are biometric data:
+  rebuilt on the runner, never committed, and cleared by the DPO first.
 - **Méthodologie and Mentions légales are placeholders.** Deliberately — that
   prose needs the *directeur de la publication* and legal review.
 - **Link rot warns rather than fails, deliberately.** Spec §7 asks that every
@@ -255,6 +266,13 @@ needs Homebrew's `ffmpeg` and a running Ollama.
 Run the loop: Actions → video-smoke → Run workflow. Its inputs are the channel
 and the models, so a larger model is a dispatch, not a change. The result is a
 workflow artifact; nothing is committed.
+
+The first run builds the candidates' reference voiceprints from the `voice:`
+windows in `sources.yaml` (15 windows, 3.5 hours of speech, cut from the
+downloaded tracks) and keeps them in `~ghrunner/.cache/observatoire/voices`. They are
+rebuilt only when those windows or the embedding model change, and they are
+never part of the workflow artifact. To check them by hand:
+`python -m observatoire.transcribe --references-only`.
 
 The repository is public, which is why the runner is isolated and why
 "Require approval for all external contributors" is set (Settings → Actions →
