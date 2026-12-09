@@ -338,24 +338,61 @@ candidat passe la parole. Premiers ajouts : Éric Zemmour à Port-Marly (13 sept
 (6 octobre) et à Orléans (25 octobre 2026) ; Jean-Luc Mélenchon à la Fête de
 l'Humanité (12 septembre) et à Clermont-Ferrand (11 octobre 2026).
 
-**Médias sur YouTube : interviews et discours (depuis le 25 novembre 2026).** À la
-demande du CTO, dix-sept chaînes de médias (`media` dans `config/sources.yaml`) sont lues
-pour chaque candidat du registre. Une vidéo est retenue pour un candidat quand son titre
-le nomme, sans nommer d'autre candidat, et annonce une interview ou un discours ; les
-éditos, débats, analyses et sondages sont écartés, ainsi que les vidéos de moins de huit
-minutes. Une interview ne dit pas qui parle : Mistral découpe ses sous-titres en tours de
-parole (consigne `attribute_turns.v1.md`, par tranches de 450 lignes) et seuls les tours
-qu'il attribue au candidat, et dont il est sûr, sont gardés, un paragraphe chacun ; une
-vidéo où le candidat dit moins de 150 mots est écartée. Testé le 25 novembre sur trois
-interviews (Retailleau sur CNews et Europe 1, Tondelier sur LCI, Ruffin sur BFMTV) :
-aucune erreur d'attribution relevée à la lecture, les tours mêlant deux voix marqués
-« pas sûr ». Les doublons sont retirés à trois endroits : avant de payer, une vidéo du
-même candidat, du même jour ou du lendemain et de même durée qu'une vidéo déjà
-transcrite est la même émission sur une autre chaîne (`data/youtube-ledger.json`) ; après
-la transcription, des propos contenus à 60 % dans un texte du candidat déjà gardé
-(discours, transcription, autre interview) sont écartés ; sur le registre, une citation
-déjà publiée depuis une autre source n'est pas montrée une seconde fois. Un média n'est
-listé dans la page des sources que pour les candidats dont il a donné une vidéo.
+**Médias sur YouTube : interviews, discours et débats (depuis le 25 novembre 2026).** À
+la demande du CTO, dix-sept chaînes de médias (`media` dans `config/sources.yaml`) sont
+lues pour chaque candidat du registre. Une vidéo est retenue pour un candidat quand son
+titre le nomme et annonce une interview, un discours ou un débat (à partir de quinze
+minutes, le nom suffit : ce sont les voix qui décident), ou quand il annonce plusieurs
+candidats sans les nommer (« les candidats face à la presse présidentielle », « grand
+débat ») ; un titre d'édito, de chronique, d'analyse ou de sondage l'écarte (le titre
+seul : les descriptions des chaînes parlent toutes d'« analyse »), comme une durée de
+moins de huit minutes. Une vidéo déjà écoutée est gardée pour chaque candidat dont la voix
+y a été reconnue, même si le titre ne le nomme pas ou le nomme autrement (« M. Le Pen »).
+
+Une vidéo ne dit pas qui parle. Depuis le 9 décembre 2026, chaque vidéo retenue est
+écoutée, une seule fois quel que soit le nombre de candidats qu'elle nomme :
+1. son son est téléchargé par un outil d'Apify (YouTube bloque le serveur), 0,02 à
+   0,04 dollar la vidéo ;
+2. Voxtral, le modèle de transcription de Mistral, la découpe en voix anonymes (environ
+   0,0035 dollar la minute, par morceaux de 50 minutes au plus) ;
+3. Mistral lit ce que dit chaque voix, avec le titre et la description de la vidéo, et dit
+   qui elle est : un candidat de la liste, un journaliste, une autre personne
+   (consigne `name_voices.v1.md`). Une voix n'est celle d'un candidat que si le modèle en
+   est sûr et cite une preuve (« Bonjour Fabien Roussel », puis cette voix répond) que le
+   code retrouve dans la transcription ; un candidat donné à deux voix ne l'est à aucune.
+   Seules ses phrases sont gardées, un paragraphe par tour de parole ; dans un débat,
+   chaque candidat reçoit les siennes. Une vidéo où il dit moins de 150 mots est écartée.
+   Une émission longue est écoutée par morceaux de 50 minutes ; pour nommer les voix d'un
+   morceau, Mistral reçoit aussi le début de l'émission, où les invités sont présentés,
+   et les candidats déjà reconnus.
+
+Voxtral sait aussi nommer les voix à partir d'extraits de référence ; mesuré le
+9 décembre, il a donné les questions d'une journaliste à une candidate et, avec un seul
+extrait, n'a nommé personne : il ne sert qu'à séparer les voix. La méthode retenue a été
+testée le même jour sur six émissions, dont plusieurs du jeu de test d'un autre stagiaire
+(branche `voiceprint-attribution`) : les interviews de Gabriel Attal (France Inter),
+Marine Le Pen (LCP), Jean-Luc Mélenchon (LCI) et Fabien Roussel (BFMTV, dont le titre nomme
+Jean-Luc Mélenchon), un édito de CNews sur Marine Le Pen et un débat entre Bruno Retailleau
+et David Guiraud (LCI). Toutes les voix ont été nommées juste, y compris des extraits
+d'autres personnalités diffusés pendant une émission ; rien n'a été attribué à Marine Le
+Pen dans l'édito, ni à Jean-Luc Mélenchon dans l'interview de Fabien Roussel. Ce qu'une
+vidéo a donné est gardé (`data/media-hearings/`) : elle n'est jamais téléchargée ni écoutée
+deux fois. Avant le 9 décembre, Mistral découpait les sous-titres en tours de parole sans
+entendre les voix (consigne `attribute_turns.v1.md`, retirée).
+
+Chaque passage de collecte écoute au plus dix nouvelles vidéos, toutes chaînes
+confondues (`max_hearings_per_run`), pour borner le coût d'une journée ;
+`observatoire media-hear --limit N` en écoute davantage, les débats et les émissions à
+plusieurs candidats d'abord, puis les titres qui annoncent une interview, les plus récentes
+d'abord ; le passage de collecte suivant garde, sans rien payer, ce qu'elles ont donné.
+
+Les doublons sont retirés à trois endroits : avant de payer, une vidéo du même candidat,
+du même jour ou du lendemain et de même durée qu'une vidéo déjà transcrite est la même
+émission sur une autre chaîne (`data/youtube-ledger.json`) ; après l'écoute, des propos
+contenus à 60 % dans un texte du candidat déjà gardé (discours, transcription, autre
+interview) sont écartés ; sur le registre, une citation déjà publiée depuis une autre
+source n'est pas montrée une seconde fois. Un média n'est listé dans la page des sources
+que pour les candidats dont il a donné une vidéo.
 
 **Chaînes YouTube (depuis le 16 novembre 2026).** Les discours publiés sur YouTube sont
 transcrits et passent dans la même chaîne que les autres textes (source `youtube`). Les

@@ -63,17 +63,22 @@ youtube:
 
 # Media channels on YouTube (kind: media), added on 2026-11-25 (the CTO's list): each is
 # read for every candidate on the register, one source per candidate and channel, built
-# by the loader. A video is kept for a candidate when its title names them and no other
-# candidate, and announces an interview or a speech; Mistral then splits its captions
-# into speaking turns, and only the candidate's turns it is sure of are kept
-# (src/observatoire/adapters/sources/media_reader.py, which also says how repeats are
-# removed). Counted on 2026-11-25 (`youtube-scan`): the commentary channels named no
-# candidate as a guest since July; they stay listed, at no cost, should one come.
+# by the loader. A video is kept for a candidate when its title names them and announces
+# an interview, a speech or a debate. Since 2026-12-09 its audio is heard: Voxtral splits
+# the voices, Mistral names each from what it says, and only the voices it names as the
+# candidate, for sure, are kept (src/observatoire/adapters/sources/media_reader.py, which
+# also says how repeats are removed). Counted on 2026-11-25 (`youtube-scan`): the
+# commentary channels named no candidate as a guest since July; they stay listed, at no
+# cost, should one come.
 media:
   lookback_days: 3
   daily_max_items: 3
   max_items: 40
   min_minutes: 8
+  # New videos one collection run may download and hear, all channels together (about
+  # 0.03 USD of Apify and 0.10 USD of Mistral each); `observatoire media-hear` hears more,
+  # the debates first.
+  max_hearings_per_run: 10
   keep_titles:
     - "\\binvit[ée]"
     - "\\binterview"
@@ -90,13 +95,28 @@ media:
     - "\\bconf[ée]rence de presse"
     - "en int[ée]gralit[ée]"
     - "\\bl'int[ée]grale"
+    - "\\bd[ée]bat"
+    - "\\bconfrontation"
+    - "\\bgrand jury"
+    - "\\bint[ée]grale\\b"
+    - "\\bs'exprime"
+    - "\\bpr[ée]sente son"
+    - "\\bduel\\b"
+  # From this length, a video whose title names the candidate is heard whatever words its
+  # title uses: the voices decide whether they speak (a quote as a title, "Olivier Faure
+  # (PS) revient sur…"). Shorter ones need one of the words above.
+  any_title_minutes: 15
+  # A title announcing several candidates without naming them: heard for all of them.
+  group_titles:
+    - "\\bles candidats\\b"
+    - "\\bgrand d[ée]bat\\b"
+    - "\\bd[ée]bat (pr[ée]sidentiel|de la pr[ée]sidentielle|des candidats)"
+    - "\\bpresse pr[ée]sidentielle"
   skip_titles:
     - "\\b[ée]dito"
     - "\\bchronique"
     - "\\banaly"
     - "\\bd[ée]crypt"
-    - "\\bd[ée]bat"
-    - "\\bconfrontation"
     - "\\bsondage"
     - "\\bportrait"
     - "\\bcoulisses"

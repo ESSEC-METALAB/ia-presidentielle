@@ -4,7 +4,7 @@ Small on purpose (CLAUDE.md §3, I): a consumer depends only on what it calls.
 TODO: ScoreCalculator, with the scoring use case, if the register ever publishes one.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 
@@ -30,8 +30,9 @@ from observatoire.domain.models import (
     Segment,
     Source,
     SourceOutcome,
-    SpeakingTurn,
     SpeechVerdict,
+    VoiceName,
+    VoiceTurn,
 )
 from observatoire.domain.register import Register, RegisterEntry
 from observatoire.domain.scoring import ScoreDraft, StatementScore
@@ -56,9 +57,19 @@ class SpeechCheck(Protocol):
         ...
 
 
-class TurnAttributor(Protocol):
-    def attribute(self, speaker: str, title: str, lines: Sequence[str]) -> list[SpeakingTurn]:
-        """Speaking turns over the numbered lines. Raises AnnotationUnavailableError or
+class Diarizer(Protocol):
+    def diarize(self, audio: bytes, filename: str) -> list[VoiceTurn]:
+        """The recording's turns, each with an anonymous voice label. Raises
+        SourceUnavailableError when the audio cannot be read now."""
+        ...
+
+
+class VoiceNamer(Protocol):
+    def name(
+        self, heading: str, turns: Sequence[VoiceTurn], candidates: Mapping[str, str]
+    ) -> list[VoiceName]:
+        """Who each voice is. `heading`: the video's channel, title and description;
+        `candidates`: id -> name and party. Raises AnnotationUnavailableError or
         MalformedAnnotationError."""
         ...
 

@@ -122,18 +122,31 @@ class SpeechVerdict(_Frozen):
         return self.single_speaker and self.speaker_is_person
 
 
-class SpeakingTurn(_Frozen):
-    """One turn of an interview transcript, lines `first` to `last` (0-based, inclusive):
-    who speaks, from the text alone, and whether the model is sure."""
+class VoiceTurn(_Frozen):
+    """One turn of a diarized recording: an anonymous voice and what it says, in seconds."""
 
-    first: int = Field(ge=0)
-    last: int = Field(ge=0)
-    speaker: Literal["candidate", "journalist", "other"]
+    speaker: str
+    start: float
+    end: float
+    text: str
+
+
+class VoiceName(_Frozen):
+    """Who one anonymous voice is, as a model reads it from what the voice says.
+
+    `who`: a candidate id, "journalist", "other" or "unknown". `evidence`: words of the
+    transcript that show it; code checks they are there.
+    """
+
+    speaker_id: str
+    who: str
+    name: str = ""
     sure: bool
+    evidence: str = ""
 
 
-class SpeakingTurns(_Frozen):
-    turns: tuple[SpeakingTurn, ...]
+class VoiceNames(_Frozen):
+    voices: tuple[VoiceName, ...]
 
 
 class ExtractedText(_Frozen):

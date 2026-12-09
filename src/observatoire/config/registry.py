@@ -118,13 +118,21 @@ class MediaSettings(BaseModel):
     daily_max_items: int = Field(default=3, ge=1)
     max_items: int = Field(default=40, ge=1)
     min_minutes: float = Field(default=8, ge=0)
+    # How many new videos one collection run may download and hear, all channels
+    # together: the cost of a day stays bounded (`observatoire media-hear` for more).
+    max_hearings_per_run: int = Field(default=10, ge=0)
+    # From this length, a title naming the candidate needs none of `keep_titles`.
+    any_title_minutes: float = Field(default=15, ge=0)
     # The title or the start of the description must announce an interview or a speech,
     # and must not announce an editorial, a debate or an analysis.
     keep_titles: tuple[str, ...] = ()
     skip_titles: tuple[str, ...] = ()
+    # A title announcing several candidates without naming them ("les candidats face à
+    # la presse"): heard for every candidate on the register.
+    group_titles: tuple[str, ...] = ()
     channels: tuple[MediaChannel, ...] = ()
 
-    @field_validator("keep_titles", "skip_titles")
+    @field_validator("keep_titles", "skip_titles", "group_titles")
     @classmethod
     def _compile(cls, patterns: tuple[str, ...]) -> tuple[str, ...]:
         for pattern in patterns:
@@ -136,13 +144,12 @@ class MediaSettings(BaseModel):
 
 
 def media_sources(media: MediaSettings, candidates: Sequence[Candidate]) -> list[Source]:
-    """One source per candidate on the register and media channel. `match` names the
-    candidate; `others`, every other candidate on the register."""
+    """One source per candidate on the register and media channel; `match` names the
+    candidate."""
     shown = [c for c in candidates if c.on_register]
     out = []
     for channel in media.channels:
         for person in shown:
-            rivals = [a for c in shown if c.id != person.id for a in (c.aliases or (c.name,))]
             out.append(
                 Source(
                     id=f"{person.id}/media/{channel.id}",
@@ -156,7 +163,6 @@ def media_sources(media: MediaSettings, candidates: Sequence[Candidate]) -> list
                         "channel": channel.channel,
                         "media": channel.name,
                         "match": alias_pattern(person.aliases or (person.name,)).pattern,
-                        "others": alias_pattern(rivals).pattern if rivals else "",
                     },
                 )
             )

@@ -1,33 +1,54 @@
-"""SourceReader for a candidate on a media's YouTube channel: their interviews and speeches.
+"""SourceReader for a candidate on a media's YouTube channel: their interviews, speeches
+and debates.
 
 A media channel is read for every candidate on the register (config/sources.yaml,
 `media`, expanded into one source per candidate and channel). Its listing is read once
-per run, whatever the number of candidates. A video is kept for a candidate only when its
-title names them and no other candidate, and announces an interview or a speech; an
-editorial, a debate or an analysis is left out.
+per run, whatever the number of candidates. A video is kept for a candidate when its
+title names them, or announces several candidates without naming them ("les candidats
+face à la presse", `group_titles`), and announces an interview, a speech or a debate; a
+title announcing an editorial, a chronicle or an analysis is left out. A video already
+heard is kept for every candidate whose voice was recognised in it, whatever its title
+says ("M. Le Pen", a name left out): it is not heard again.
 
-An interview's captions do not say who is speaking. Mistral reads them and splits them
-into speaking turns; only the turns it attributes to the candidate, and is sure of, are
-kept, each as a paragraph. A journalist's question never reaches the register.
+Captions never say who is speaking, so each kept video is heard, once whatever the
+number of candidates it names:
+1. its audio is downloaded through Apify (YouTube blocks the server);
+2. Mistral's Voxtral splits it into anonymous voices (`Diarizer`);
+3. Mistral reads what each voice says, with the video's title and description, and
+   names it: a candidate, a journalist, someone else (`VoiceNamer`). A voice is a
+   candidate's only when the model is sure and quotes evidence that code finds in the
+   transcript. A journalist's question never reaches the register; in a debate, each
+   candidate gets their own words.
+
+Measured on 2026-12-09 on six programmes (an interview each of Attal, Le Pen,
+Mélenchon and Roussel, an editorial about Le Pen, a debate between Retailleau and a
+non-candidate): every voice was named right, including a title that named Mélenchon
+over an interview of Roussel. What a video gave is kept on disk (`Hearing`), so that no
+video is downloaded or heard twice.
 
 Redundancy is removed at three points:
 1. before paying: a video of the same candidate, the same day or the next, of about the
    same length as one already transcribed, by any reader, is the same programme on
    another channel (`VideoLedger`);
-2. after the transcript: the candidate's words found, for the most part, in a text of
-   theirs already kept (a speech on their own channel, a transcript, the same interview
+2. after hearing: the candidate's words found, for the most part, in a text of theirs
+   already kept (a speech on their own channel, a transcript, the same interview
    elsewhere) are set aside, and remembered with why (`SetAside`);
 3. on the register: a quote already shown from another source is not shown again
    (application/build_register.py).
 """
 
+import math
 import re
+import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
 
 import structlog
+from pydantic import BaseModel, ConfigDict
 
 from observatoire.adapters.sources.apify_client import ApifyClient
 from observatoire.adapters.sources.documents import make_document
@@ -35,35 +56,65 @@ from observatoire.adapters.sources.youtube_reader import (
     CHECK_ATTEMPTS,
     Screened,
     SetAside,
-    Transcript,
-    TranscriptCache,
     Video,
     VideoLedger,
     YoutubeApi,
     containment,
     start_of,
-    transcribe,
-    video_id,
 )
 from observatoire.domain.errors import (
     AnnotationUnavailableError,
     MalformedAnnotationError,
     SourceUnavailableError,
 )
-from observatoire.domain.models import RawDocument, Source, SpeakingTurn
-from observatoire.domain.ports import Clock, TurnAttributor
+from observatoire.domain.models import RawDocument, Source, VoiceName, VoiceTurn
+from observatoire.domain.ports import Clock, Diarizer, VoiceNamer
 
 _log = structlog.get_logger(__name__)
 
-# Lines sent to the model at once: about eight minutes of captions. A 40-minute
-# interview sent whole made Mistral answer HTTP 500, and 450 lines often took longer
-# than three minutes (measured on 2026-11-25).
-CHUNK_LINES = 200
-# Fewer words than this attributed to the candidate: not their interview.
+AUDIO_ACTOR = "memo23/youtube-video-downloader"  # 0.02 to 0.04 USD a video, any length
+# Voxtral reads at most 60 minutes per request: a longer recording is heard in parts.
+PART_MINUTES = 50
+# Fewer words than this from the candidate: not their interview.
 MIN_WORDS = 150
 # The candidate's words share this much of their eight-word sequences with a text of
-# theirs already kept: the same speech or interview, captioned again.
+# theirs already kept: the same speech or interview, heard again.
 MEDIA_CONTAINMENT = 0.6
+
+
+class Hearing(BaseModel):
+    """What one video gave: its voices' turns and who each voice is."""
+
+    model_config = ConfigDict(frozen=True)
+
+    turns: tuple[VoiceTurn, ...]
+    names: tuple[VoiceName, ...]
+
+
+class HearingCache:
+    """One JSON file per video heard, so that it is never downloaded or heard twice."""
+
+    def __init__(self, directory: Path | None) -> None:
+        self._dir = directory
+
+    def get(self, vid: str) -> Hearing | None:
+        path = self._dir / f"{vid}.json" if self._dir else None
+        if path is None or not path.exists():
+            return None
+        return Hearing.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def ids(self) -> set[str]:
+        return (
+            {p.stem for p in self._dir.glob("*.json")}
+            if self._dir and self._dir.exists()
+            else set()
+        )
+
+    def put(self, vid: str, hearing: Hearing) -> None:
+        if self._dir is None:
+            return
+        self._dir.mkdir(parents=True, exist_ok=True)
+        (self._dir / f"{vid}.json").write_text(hearing.model_dump_json(), encoding="utf-8")
 
 
 class MediaReader:
@@ -78,19 +129,26 @@ class MediaReader:
         lookback_days: int | None,
         min_minutes: float,
         keep_titles: Sequence[str],
+        any_title_minutes: float = 15,
         skip_titles: Sequence[str] = (),
-        known_urls: Sequence[str] = (),
+        group_titles: Sequence[str] = (),
+        known: Collection[tuple[str, str]] = (),
         stored_texts: Mapping[str, Sequence[str]] | None = None,
-        attributor: TurnAttributor | None = None,
+        diarizer: Diarizer | None = None,
+        namer: VoiceNamer | None = None,
         set_aside: SetAside | None = None,
         ledger: VideoLedger | None = None,
-        cache: TranscriptCache | None = None,
-        workers: int = 6,
+        cache: HearingCache | None = None,
+        workers: int = 3,
         retry_seconds: float = 5,
+        max_new_hearings: int | None = None,
     ) -> None:
-        """`speakers`: candidate id -> name. `stored_texts`: candidate id -> texts of
-        theirs already kept (speeches, transcripts, interviews), to recognise a repeat.
-        Without an attributor, nothing is transcribed: no interview is kept unread."""
+        """`speakers`: candidate id -> name and party, as the namer shows them.
+        `known`: (candidate id, video id) already stored. `stored_texts`: candidate id ->
+        texts of theirs already kept, to recognise a repeat. Without a diarizer and a
+        namer, nothing is downloaded: no video is kept unheard. `max_new_hearings`: how
+        many videos one run may download and hear, all sources together (None: no limit;
+        0: only the videos already heard are read)."""
         self._api = api
         self._apify = apify
         self._clock = clock
@@ -98,17 +156,23 @@ class MediaReader:
         self._daily_max_items = daily_max_items
         self._lookback_days = lookback_days
         self._min_seconds = min_minutes * 60
+        self._any_title_seconds = any_title_minutes * 60
         self._keep = re.compile("|".join(keep_titles), re.IGNORECASE)
         self._skip = re.compile("|".join(skip_titles), re.IGNORECASE) if skip_titles else None
-        self._known = {vid for url in known_urls if (vid := video_id(url))}
+        self._group = re.compile("|".join(group_titles), re.IGNORECASE) if group_titles else None
+        self._known = set(known)
         self._stored = {k: list(v) for k, v in (stored_texts or {}).items()}
-        self._attributor = attributor
+        self._diarizer = diarizer
+        self._namer = namer
         self._set_aside = set_aside or SetAside(None)
         self._ledger = ledger or VideoLedger(None)
-        self._cache = cache or TranscriptCache(None)
+        self._cache = cache or HearingCache(None)
         self._workers = workers
         self._retry_seconds = retry_seconds
         self._listings: dict[tuple[str, date | None], list[Video]] = {}
+        self._heard = self._cache.ids()
+        self._budget = max_new_hearings
+        self._lock = threading.Lock()
 
     def screen(self, source: Source, since: date | None) -> list[Screened]:
         """Every video of the channel in the window, with the free filters' verdict for
@@ -117,41 +181,51 @@ class MediaReader:
         if not channel.startswith("UC") or not source.options.get("match"):
             raise SourceUnavailableError(source.url, "options.channel and options.match")
         needed = re.compile(source.options["match"], re.IGNORECASE)
-        others = source.options.get("others")
-        rivals = re.compile(others, re.IGNORECASE) if others else None
         start = start_of(self._clock, self._lookback_days, since)
         if (channel, start) not in self._listings:
             # A news channel publishes thousands of videos a month: read them all.
             self._listings[(channel, start)] = self._api.uploads(channel, start, limit=50000)
         return [
-            Screened(video=video, reason=self._reason(source, video, needed, rivals))
+            Screened(video=video, reason=self._reason(source.candidate_id, video, needed))
             for video in self._listings[(channel, start)]
         ]
 
-    def _reason(
-        self,
-        source: Source,
-        video: Video,
-        needed: re.Pattern[str],
-        rivals: re.Pattern[str] | None,
-    ) -> str | None:
-        heading = f"{video.title}\n{video.description[:300]}"
-        if not needed.search(video.title):
+    def _reason(self, candidate: str, video: Video, needed: re.Pattern[str]) -> str | None:
+        # Heard already, with this candidate's voice in it: theirs, whatever the title.
+        if video.id in self._heard and self._recognised(video.id, candidate):
+            checks: tuple[tuple[bool, str], ...] = (
+                ((candidate, video.id) in self._known, "déjà collectée"),
+                (_aside(candidate, video.id) in self._set_aside, "déjà écartée"),
+            )
+            return next((reason for failed, reason in checks if failed), None)
+        group = bool(self._group and self._group.search(video.title))
+        if not needed.search(video.title) and not group:
             return "ne nomme pas le candidat"
+        heading = f"{video.title}\n{video.description[:300]}"
         checks = (
             (video.live, "en direct ou annoncée"),
-            (bool(rivals and rivals.search(video.title)), "nomme un autre candidat"),
-            (bool(self._skip and self._skip.search(heading)), "édito, débat ou analyse"),
-            (not self._keep.search(heading), "n'annonce ni interview ni discours"),
+            # The title only: a channel's standing description says "analyse" everywhere.
+            (bool(self._skip and self._skip.search(video.title)), "édito, chronique ou analyse"),
+            (
+                not group
+                and video.seconds < self._any_title_seconds
+                and not self._keep.search(heading),
+                "n'annonce ni interview, ni discours, ni débat",
+            ),
             (video.seconds < self._min_seconds, f"moins de {self._min_seconds / 60:g} min"),
-            (video.id in self._known, "déjà collectée"),
-            (video.id in self._set_aside, "déjà écartée"),
-            (bool(self._ledger.twin(source.candidate_id, video)), "même émission déjà transcrite"),
+            ((candidate, video.id) in self._known, "déjà collectée"),
+            (_aside(candidate, video.id) in self._set_aside, "déjà écartée"),
+            (video.id in self._heard, "écoutée, le candidat n'y est pas reconnu"),
+            (bool(self._ledger.twin(candidate, video)), "même émission déjà transcrite"),
         )
         return next((reason for failed, reason in checks if failed), None)
 
+    def _recognised(self, vid: str, candidate: str) -> bool:
+        hearing = self._cache.get(vid)
+        return hearing is not None and any(n.who == candidate and n.sure for n in hearing.names)
+
     def fetch(self, source: Source, since: date | None) -> list[RawDocument]:
-        if self._attributor is None:
+        if self._diarizer is None or self._namer is None:
             return []
         limit = source.max_items if self._lookback_days is None else self._daily_max_items
         chosen = self._without_twins(
@@ -159,22 +233,29 @@ class MediaReader:
         )[:limit]
         if not chosen:
             return []
-        by_id = {v.id: v for v in chosen}
-        transcripts = transcribe(self._apify, source.url, chosen, self._cache)
-        for vid in transcripts:
-            self._ledger.add(source.candidate_id, by_id[vid])
-        speaker = self._speakers.get(source.candidate_id, source.candidate_id)
-
-        def words_of(vid: str) -> str | None:
-            return self._candidate_words(speaker, by_id[vid], transcripts[vid])
-
         with ThreadPoolExecutor(max_workers=self._workers) as pool:
-            words = dict(zip(transcripts, pool.map(words_of, transcripts), strict=True))
-        return [
-            document
-            for vid, text in words.items()
-            if text is not None and (document := self._keep_one(source, by_id[vid], text))
-        ]
+            hearings = list(pool.map(lambda v: self._hearing(source, v), chosen))
+        documents = []
+        for video, hearing in zip(chosen, hearings, strict=True):
+            if hearing is None:
+                continue  # not remembered: the next run tries again
+            self._ledger.add(source.candidate_id, video)
+            text = words_of(hearing, source.candidate_id)
+            document = self._keep_one(source, video, text)
+            if document is not None:
+                documents.append(document)
+        return documents
+
+    def rank(self, video: Video) -> tuple[int, int]:
+        return priority(video, self._keep, self._group)
+
+    def hear(self, source: Source, video: Video) -> list[str] | None:
+        """Hears one video now (or reads it from the cache): the candidates recognised in
+        it, for sure; None when it could not be heard."""
+        hearing = self._hearing(source, video)
+        if hearing is None:
+            return None
+        return sorted({n.who for n in hearing.names if n.sure and n.who in self._speakers})
 
     def _without_twins(self, candidate: str, videos: list[Video]) -> list[Video]:
         """The same programme twice in one listing (a live and its replay): once."""
@@ -187,12 +268,16 @@ class MediaReader:
         return out
 
     def _keep_one(self, source: Source, video: Video, text: str) -> RawDocument | None:
-        kept = self._stored.setdefault(source.candidate_id, [])
-        if len(text.split()) < MIN_WORDS:
-            self._set_aside.add(video.id, f"le candidat y parle peu (moins de {MIN_WORDS} mots)")
+        aside = _aside(source.candidate_id, video.id)
+        if not text:
+            self._set_aside.add(aside, "le candidat n'y est pas reconnu")
             return None
+        if len(text.split()) < MIN_WORDS:
+            self._set_aside.add(aside, f"le candidat y parle peu (moins de {MIN_WORDS} mots)")
+            return None
+        kept = self._stored.setdefault(source.candidate_id, [])
         if any(containment(text, other) >= MEDIA_CONTAINMENT for other in kept):
-            self._set_aside.add(video.id, "déjà dans le registre (même discours ou interview)")
+            self._set_aside.add(aside, "déjà dans le registre (même discours ou interview)")
             return None
         kept.append(text)
         return make_document(
@@ -204,29 +289,141 @@ class MediaReader:
             fetched_at=self._clock.now(),
         )
 
-    def _candidate_words(self, speaker: str, video: Video, transcript: Transcript) -> str | None:
-        """The candidate's sure turns, one paragraph each; None when the model could not
-        answer (not remembered: the next run asks again)."""
-        lines = transcript.lines
-        paragraphs: list[str] = []
-        for start in range(0, len(lines), CHUNK_LINES):
-            chunk = lines[start : start + CHUNK_LINES]
-            turns = self._turns(speaker, video, chunk)
-            if turns is None:
-                return None
-            for turn in turns:
-                last = min(turn.last, len(chunk) - 1)
-                if turn.speaker == "candidate" and turn.sure and turn.first <= last:
-                    paragraphs.append(" ".join(chunk[turn.first : last + 1]))
-        return "\n\n".join(paragraphs)
+    def _hearing(self, source: Source, video: Video) -> Hearing | None:
+        """The video heard and its voices named, from the cache or now; None when a step
+        failed (nothing is remembered: the next run tries again)."""
+        cached = self._cache.get(video.id)
+        if cached is not None:
+            return cached
+        with self._lock:
+            if self._budget is not None:
+                if self._budget <= 0:
+                    return None  # this run's hearings are spent: the next one goes on
+                self._budget -= 1
+        try:
+            audio = self._audio(source, video)
+            turns: list[VoiceTurn] = []
+            names: list[VoiceName] = []
+            opening = ""
+            for k, part in enumerate(parts(audio, video.seconds)):
+                assert self._diarizer is not None
+                heard = self._diarizer.diarize(part, f"{video.id}-{k}.mp3")
+                # A later part of a long debate: who was introduced at the start helps.
+                earlier = sorted(
+                    {
+                        self._speakers.get(n.who, n.who)
+                        for n in names
+                        if n.sure and n.who in self._speakers
+                    }
+                )
+                named = self._names(video, heard, part=k, opening=opening, earlier=earlier)
+                if k == 0:
+                    opening = " ".join(f"{t.speaker}: {t.text}" for t in heard)[:3000]
+                if named is None:
+                    return None
+                # Voices are anonymous per part: speaker_1 of one part is not of the next.
+                turns += [t.model_copy(update={"speaker": f"p{k}:{t.speaker}"}) for t in heard]
+                names += [
+                    n.model_copy(update={"speaker_id": f"p{k}:{n.speaker_id}"}) for n in named
+                ]
+        except SourceUnavailableError as error:
+            _log.warning("media_video_unheard", video=video.id, error=str(error))
+            return None
+        hearing = Hearing(turns=tuple(turns), names=tuple(names))
+        self._cache.put(video.id, hearing)
+        self._heard.add(video.id)
+        _log.info(
+            "media_video_heard",
+            video=video.id,
+            voices={n.speaker_id: n.who for n in names if n.sure},
+        )
+        return hearing
 
-    def _turns(self, speaker: str, video: Video, lines: Sequence[str]) -> list[SpeakingTurn] | None:
-        assert self._attributor is not None
+    def _audio(self, source: Source, video: Video) -> bytes:
+        items = self._apify.run_long(
+            AUDIO_ACTOR, {"videoUrls": [video.url], "format": "mp3"}, label=source.url
+        )
+        url = next((i.get("downloadUrl") for i in items if i.get("downloadUrl")), None)
+        if not url:
+            raise SourceUnavailableError(source.url, f"no audio for {video.id}")
+        return self._apify.download(str(url), label=source.url)
+
+    def _names(
+        self,
+        video: Video,
+        turns: list[VoiceTurn],
+        *,
+        part: int = 0,
+        opening: str = "",
+        earlier: Sequence[str] = (),
+    ) -> list[VoiceName] | None:
+        assert self._namer is not None
+        heading = f"Video title: {video.title}\nDescription: {video.description[:1200]}"
+        if part:
+            heading += (
+                f"\n\nThis is part {part + 1} of a long programme, heard in 50-minute parts; its"
+                " voice labels are new (speaker_1 here is not speaker_1 of part 1)."
+                f"\nCandidates recognised in earlier parts: {', '.join(earlier) or 'none'}."
+                f"\nOpening of the programme (part 1), where guests are introduced: {opening}"
+            )
         for attempt in range(1, CHECK_ATTEMPTS + 1):
             try:
-                return self._attributor.attribute(speaker, video.title, lines)
+                return checked(self._namer.name(heading, turns, self._speakers), turns)
             except (AnnotationUnavailableError, MalformedAnnotationError) as error:
-                _log.warning("turn_attribution_unavailable", video=video.id, error=str(error))
+                _log.warning("voice_naming_unavailable", video=video.id, error=str(error))
                 if attempt < CHECK_ATTEMPTS:
                     time.sleep(self._retry_seconds * attempt)
         return None
+
+
+def _aside(candidate: str, vid: str) -> str:
+    """A media video is set aside for one candidate: a debate may serve another."""
+    return f"{candidate}:{vid}"
+
+
+def parts(audio: bytes, seconds: int) -> list[bytes]:
+    """The MP3 in parts Voxtral can read. MP3 frames resynchronise, so a cut between two
+    bytes costs at most a few milliseconds of sound."""
+    count = max(1, math.ceil(seconds / (PART_MINUTES * 60)))
+    size = math.ceil(len(audio) / count)
+    return [audio[i : i + size] for i in range(0, len(audio), size)]
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+
+def checked(names: Sequence[VoiceName], turns: Sequence[VoiceTurn]) -> list[VoiceName]:
+    """A candidate stands only on evidence found in the transcript, and on one voice:
+    otherwise the answer becomes unsure."""
+    said = _words(" ".join(t.text for t in turns))
+    sure = Counter(n.who for n in names if n.sure)
+    out = []
+    for n in names:
+        found = bool(_words(n.evidence)) and _words(n.evidence) in said
+        if n.sure and (not found or sure[n.who] > 1):
+            n = n.model_copy(update={"sure": False})
+        out.append(n)
+    return out
+
+
+def words_of(hearing: Hearing, candidate: str) -> str:
+    """The candidate's turns, one paragraph each: the voices named them, for sure."""
+    voices = {n.speaker_id for n in hearing.names if n.who == candidate and n.sure}
+    return "\n\n".join(t.text for t in hearing.turns if t.speaker in voices)
+
+
+def priority(video: Video, keep: re.Pattern[str], group: re.Pattern[str] | None) -> tuple[int, int]:
+    """Which videos to hear first when a run can hear only some: a debate or a programme
+    with several candidates, then a title announcing an interview, then the rest; the
+    most recent first within each."""
+    if (group and group.search(video.title)) or re.search(
+        r"d[ée]bat|confrontation|duel", video.title, re.IGNORECASE
+    ):
+        rank = 0
+    elif keep.search(video.title):
+        rank = 1
+    else:
+        rank = 2
+    day = video.published_on.toordinal() if video.published_on else 0
+    return rank, -day

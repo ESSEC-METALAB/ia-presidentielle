@@ -8,6 +8,7 @@ import argparse
 import sys
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -20,7 +21,7 @@ from observatoire.adapters.llm.llm_annotator import LLMAnnotator
 from observatoire.adapters.llm.llm_framer import LLMFramer
 from observatoire.adapters.llm.llm_scorer import LLMScorer
 from observatoire.adapters.llm.llm_speech_check import LLMSpeechCheck
-from observatoire.adapters.llm.llm_turn_attributor import LLMTurnAttributor
+from observatoire.adapters.llm.llm_voice_namer import LLMVoiceNamer
 from observatoire.adapters.llm.mistral_client import MistralClient
 from observatoire.adapters.llm.prompt_template import PromptTemplate
 from observatoire.adapters.llm.recorded_llm_client import (
@@ -28,6 +29,7 @@ from observatoire.adapters.llm.recorded_llm_client import (
     RecordedLLMClient,
     load_answers,
 )
+from observatoire.adapters.llm.voxtral_diarizer import VoxtralDiarizer
 from observatoire.adapters.reporting.corpus_html_renderer import CorpusHtmlRenderer
 from observatoire.adapters.reporting.register_data_script import RegisterDataScript
 from observatoire.adapters.reporting.static_site import write_site
@@ -37,7 +39,7 @@ from observatoire.adapters.sources.assemblee_nationale_reader import AssembleeNa
 from observatoire.adapters.sources.html_page_reader import HtmlPageReader
 from observatoire.adapters.sources.http_client import PoliteHttpClient, robots_fetcher
 from observatoire.adapters.sources.legacy_pipeline_reader import LEGACY_KINDS, LegacyPipelineReader
-from observatoire.adapters.sources.media_reader import MediaReader
+from observatoire.adapters.sources.media_reader import HearingCache, MediaReader
 from observatoire.adapters.sources.mieuxvoter_roster import MieuxVoterRoster
 from observatoire.adapters.sources.pdf_reader import PdfReader
 from observatoire.adapters.sources.rss_reader import RssReader
@@ -48,9 +50,11 @@ from observatoire.adapters.sources.youtube_reader import (
     Screened,
     SetAside,
     TranscriptCache,
+    Video,
     VideoLedger,
     YoutubeApi,
     YoutubeReader,
+    video_id,
 )
 from observatoire.adapters.storage.discarding_store import DiscardingAnnotationStore
 from observatoire.adapters.storage.sqlite_repository import SqliteRepository
@@ -76,7 +80,14 @@ from observatoire.config.settings import Settings
 from observatoire.domain.annotation import AnnotationReport
 from observatoire.domain.errors import ConfigurationError
 from observatoire.domain.models import CollectionReport, RawDocument, SegmentationReport, Source
-from observatoire.domain.ports import Clock, LLMClient, SourceReader, SpeechCheck, TurnAttributor
+from observatoire.domain.ports import (
+    Clock,
+    Diarizer,
+    LLMClient,
+    SourceReader,
+    SpeechCheck,
+    VoiceNamer,
+)
 from observatoire.domain.watch import needs_review
 from observatoire.observability.logging import configure_logging
 from observatoire.observability.usage_tracker import BufferedUsage, UsageRecordingClient
@@ -122,7 +133,19 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="réseaux sociaux : toute la fenêtre de collecte, pas seulement les derniers jours",
     )
+    collect.add_argument(
+        "--media-hearings",
+        type=int,
+        help="médias : vidéos à écouter au plus dans ce passage (0 : seulement celles déjà"
+        " écoutées) ; défaut : media.max_hearings_per_run",
+    )
     collect.set_defaults(handler=_collect)
+    hear = commands.add_parser(
+        "media-hear",
+        help="médias : écoute les vidéos retenues, les débats d'abord (payant : Apify, Mistral)",
+    )
+    hear.add_argument("--limit", type=int, required=True, help="vidéos à écouter au plus")
+    hear.set_defaults(handler=_media_hear)
     scan = commands.add_parser(
         "youtube-scan",
         help="chaînes YouTube : vidéos retenues ou écartées par les filtres gratuits (gratuit)",
@@ -269,7 +292,11 @@ def _collect(args: argparse.Namespace, settings: Settings, registry: Registry) -
             registry,
             documents=documents,
             full_window=args.full_window,
-            attributor=_turn_attributor(settings, clock, usage),
+            diarizer=_diarizer(settings),
+            namer=_voice_namer(settings, clock, usage),
+            max_new_hearings=registry.media.max_hearings_per_run
+            if args.media_hearings is None
+            else args.media_hearings,
         )
         use_case = CollectDaily(
             readers,
@@ -688,27 +715,72 @@ def _media_reader(
     *,
     documents: Sequence[RawDocument],
     full_window: bool = False,
-    attributor: TurnAttributor | None = None,
+    diarizer: Diarizer | None = None,
+    namer: VoiceNamer | None = None,
+    max_new_hearings: int | None = None,
 ) -> MediaReader:
     media = registry.media
     key = settings.youtube_api_key.get_secret_value() if settings.youtube_api_key else None
+    data = settings.database_path.parent
     return MediaReader(
         YoutubeApi(client, key),
         _apify(client, settings, registry),
         clock,
-        speakers={c.id: c.name for c in registry.candidates},
+        speakers={c.id: f"{c.name} ({c.party})" for c in registry.candidates if c.on_register},
         daily_max_items=media.daily_max_items,
         lookback_days=None if full_window else media.lookback_days,
         min_minutes=media.min_minutes,
         keep_titles=media.keep_titles,
+        any_title_minutes=media.any_title_minutes,
         skip_titles=media.skip_titles,
-        known_urls=[d.url for d in documents],
+        group_titles=media.group_titles,
+        known={(d.candidate_id, vid) for d in documents if (vid := video_id(d.url))},
         stored_texts=_spoken_texts(registry, documents),
-        attributor=attributor,
-        set_aside=SetAside(settings.database_path.parent / "youtube-set-aside.json"),
-        ledger=VideoLedger(settings.database_path.parent / "youtube-ledger.json"),
-        cache=TranscriptCache(settings.database_path.parent / "youtube-transcripts"),
+        diarizer=diarizer,
+        namer=namer,
+        set_aside=SetAside(data / "youtube-set-aside.json"),
+        ledger=VideoLedger(data / "youtube-ledger.json"),
+        cache=HearingCache(data / "media-hearings"),
+        max_new_hearings=max_new_hearings,
     )
+
+
+def _media_hear(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    """Hears up to --limit media videos over the whole window, the debates first; the next
+    `collect` keeps what they gave, at no cost."""
+    clock = SystemClock()
+    usage = BufferedUsage()
+    with (
+        httpx.Client(timeout=registry.crawler.timeout_seconds) as client,
+        closing(SqliteRepository(settings.database_path)) as repository,
+    ):
+        reader = _media_reader(
+            client,
+            clock,
+            settings,
+            registry,
+            documents=repository.list_documents(),
+            full_window=True,
+            diarizer=_diarizer(settings),
+            namer=_voice_namer(settings, clock, usage),
+            max_new_hearings=args.limit,
+        )
+        chosen: dict[str, tuple[Source, Video]] = {}
+        for source in (s for s in registry.sources if s.kind == "media" and s.enabled):
+            for screened in reader.screen(source, registry.collection.since):
+                if screened.reason is None and screened.video.id not in chosen:
+                    chosen[screened.video.id] = (source, screened.video)
+        ranked = sorted(chosen.values(), key=lambda sv: reader.rank(sv[1]))[: args.limit]
+        print(f"{len(chosen)} vidéo(s) à écouter ; {len(ranked)} maintenant, les débats d'abord")
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            heard = list(pool.map(lambda sv: reader.hear(*sv), ranked))
+        usage.flush(repository)
+    for (_source, video), names in zip(ranked, heard, strict=True):
+        state = ", ".join(names) if names else ("aucun candidat" if names == [] else "ÉCHEC")
+        print(
+            f"  {video.published_on} {video.seconds // 60:4d} min  {video.title[:70]}  -> {state}"
+        )
+    return 0
 
 
 def _apify(client: httpx.Client, settings: Settings, registry: Registry) -> ApifyClient:
@@ -748,16 +820,19 @@ def _speech_check(settings: Settings, clock: Clock, usage: BufferedUsage) -> Spe
     return LLMSpeechCheck(UsageRecordingClient(client, usage, clock, "speech")) if client else None
 
 
-def _turn_attributor(
-    settings: Settings, clock: Clock, usage: BufferedUsage
-) -> TurnAttributor | None:
-    """Mistral splitting interviews into speaking turns; None without Mistral (no
-    interview is then read). Two hundred caption lines to split: a reasoning model may
-    need more than three minutes."""
+def _diarizer(settings: Settings) -> Diarizer | None:
+    """Voxtral, from the Mistral key; None without it (no media video is then heard)."""
+    if settings.mistral_api_key is None:
+        return None
+    # Up to 50 minutes of audio per request: Voxtral takes a few minutes.
+    http = httpx.Client(timeout=900)
+    return VoxtralDiarizer(http, api_key=settings.mistral_api_key.get_secret_value())
+
+
+def _voice_namer(settings: Settings, clock: Clock, usage: BufferedUsage) -> VoiceNamer | None:
+    """Mistral naming each voice of a heard video; None without Mistral."""
     client = _mistral(settings, timeout=600)
-    return (
-        LLMTurnAttributor(UsageRecordingClient(client, usage, clock, "turns")) if client else None
-    )
+    return LLMVoiceNamer(UsageRecordingClient(client, usage, clock, "voices")) if client else None
 
 
 def _youtube_scan(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
