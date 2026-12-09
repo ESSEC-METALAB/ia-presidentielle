@@ -39,7 +39,7 @@ from observatoire.adapters.sources.assemblee_nationale_reader import AssembleeNa
 from observatoire.adapters.sources.html_page_reader import HtmlPageReader
 from observatoire.adapters.sources.http_client import PoliteHttpClient, robots_fetcher
 from observatoire.adapters.sources.legacy_pipeline_reader import LEGACY_KINDS, LegacyPipelineReader
-from observatoire.adapters.sources.media_reader import HearingCache, MediaReader
+from observatoire.adapters.sources.media_reader import AudioRuns, HearingCache, MediaReader
 from observatoire.adapters.sources.mieuxvoter_roster import MieuxVoterRoster
 from observatoire.adapters.sources.pdf_reader import PdfReader
 from observatoire.adapters.sources.rss_reader import RssReader
@@ -741,6 +741,7 @@ def _media_reader(
         set_aside=SetAside(data / "youtube-set-aside.json"),
         ledger=VideoLedger(data / "youtube-ledger.json"),
         cache=HearingCache(data / "media-hearings"),
+        runs=AudioRuns(data / "media-audio-runs.json"),
         max_new_hearings=max_new_hearings,
     )
 
@@ -772,7 +773,8 @@ def _media_hear(args: argparse.Namespace, settings: Settings, registry: Registry
                     chosen[screened.video.id] = (source, screened.video)
         ranked = sorted(chosen.values(), key=lambda sv: reader.rank(sv[1]))[: args.limit]
         print(f"{len(chosen)} vidéo(s) à écouter ; {len(ranked)} maintenant, les débats d'abord")
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        # Most of a hearing is waiting for Apify's download: six at a time.
+        with ThreadPoolExecutor(max_workers=6) as pool:
             heard = list(pool.map(lambda sv: reader.hear(*sv), ranked))
         usage.flush(repository)
     for (_source, video), names in zip(ranked, heard, strict=True):

@@ -37,6 +37,7 @@ Redundancy is removed at three points:
    (application/build_register.py).
 """
 
+import json
 import math
 import re
 import threading
@@ -117,6 +118,39 @@ class HearingCache:
         (self._dir / f"{vid}.json").write_text(hearing.model_dump_json(), encoding="utf-8")
 
 
+class AudioRuns:
+    """The Apify run started for each video's audio, so that a run outlasting our wait is
+    picked up later, never paid twice."""
+
+    def __init__(self, path: Path | None) -> None:
+        self._path = path
+        self._lock = threading.Lock()
+
+    def get(self, vid: str) -> str | None:
+        return self._read().get(vid)
+
+    def put(self, vid: str, run_id: str) -> None:
+        if self._path is None:
+            return
+        with self._lock:
+            runs = self._read()
+            runs[vid] = run_id
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            self._path.write_text(json.dumps(runs, indent=1), encoding="utf-8")
+
+    def _read(self) -> dict[str, str]:
+        if self._path is None or not self._path.exists():
+            return {}
+        data = json.loads(self._path.read_text(encoding="utf-8"))
+        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def audio_wait_seconds(seconds: int) -> int:
+    """How long the audio of a video may take at Apify: 30 minutes, plus 40 per hour of
+    video (on 2026-12-09, 14 minutes for a 30-minute video, over an hour for 3 hours)."""
+    return 1800 + math.ceil(seconds / 3600 * 2400)
+
+
 class MediaReader:
     def __init__(
         self,
@@ -139,6 +173,7 @@ class MediaReader:
         set_aside: SetAside | None = None,
         ledger: VideoLedger | None = None,
         cache: HearingCache | None = None,
+        runs: AudioRuns | None = None,
         workers: int = 3,
         retry_seconds: float = 5,
         max_new_hearings: int | None = None,
@@ -167,6 +202,7 @@ class MediaReader:
         self._set_aside = set_aside or SetAside(None)
         self._ledger = ledger or VideoLedger(None)
         self._cache = cache or HearingCache(None)
+        self._runs = runs or AudioRuns(None)
         self._workers = workers
         self._retry_seconds = retry_seconds
         self._listings: dict[tuple[str, date | None], list[Video]] = {}
@@ -340,9 +376,17 @@ class MediaReader:
         return hearing
 
     def _audio(self, source: Source, video: Video) -> bytes:
-        items = self._apify.run_long(
-            AUDIO_ACTOR, {"videoUrls": [video.url], "format": "mp3"}, label=source.url
-        )
+        limit = audio_wait_seconds(video.seconds)
+        run_id = self._runs.get(video.id)
+        if run_id is None or self._apify.status(run_id) not in ("READY", "RUNNING", "SUCCEEDED"):
+            run_id = self._apify.start(
+                AUDIO_ACTOR,
+                {"videoUrls": [video.url], "format": "mp3"},
+                label=source.url,
+                timeout_seconds=limit,
+            )
+            self._runs.put(video.id, run_id)
+        items = self._apify.wait(run_id, label=source.url, max_wait_seconds=limit + 300)
         url = next((i.get("downloadUrl") for i in items if i.get("downloadUrl")), None)
         if not url:
             raise SourceUnavailableError(source.url, f"no audio for {video.id}")

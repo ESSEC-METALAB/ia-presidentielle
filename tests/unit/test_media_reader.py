@@ -10,9 +10,11 @@ import httpx
 from observatoire.adapters.llm.voxtral_diarizer import VoxtralDiarizer, merged
 from observatoire.adapters.sources.apify_client import ApifyClient
 from observatoire.adapters.sources.media_reader import (
+    AudioRuns,
     Hearing,
     HearingCache,
     MediaReader,
+    audio_wait_seconds,
     checked,
     parts,
     words_of,
@@ -113,6 +115,8 @@ def _reader(
     ledger: VideoLedger | None = None,
     set_aside: SetAside | None = None,
     cache: HearingCache | None = None,
+    runs: AudioRuns | None = None,
+    statuses: dict[str, str] | None = None,
 ) -> MediaReader:
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "www.googleapis.com":
@@ -122,7 +126,13 @@ def _reader(
             asked.append(url)
         if request.method == "POST":
             return httpx.Response(
-                201, json={"data": {"id": "run1", "status": "SUCCEEDED", "defaultDatasetId": "ds1"}}
+                201, json={"data": {"id": "run1", "status": "READY", "defaultDatasetId": "ds1"}}
+            )
+        if "/actor-runs/" in url:
+            run = request.url.path.rsplit("/", 1)[-1]
+            status = (statuses or {}).get(run, "SUCCEEDED")
+            return httpx.Response(
+                200, json={"data": {"id": run, "status": status, "defaultDatasetId": "ds1"}}
             )
         if "/datasets/" in url:
             return httpx.Response(
@@ -149,6 +159,7 @@ def _reader(
         set_aside=set_aside,
         ledger=ledger,
         cache=cache,
+        runs=runs,
         retry_seconds=0,
     )
 
@@ -461,3 +472,31 @@ def test_hear_says_who_was_recognised() -> None:
     assert reader.hear(_source(), as_video(_video("aaaaaaaaaaa", "Camille Exemple invitée"))) == [
         "camille-exemple"
     ]
+
+
+def test_an_audio_run_already_started_is_not_paid_twice(tmp_path: Path) -> None:
+    runs = AudioRuns(tmp_path / "runs.json")
+    runs.put("aaaaaaaaaaa", "earlier")
+    asked: list[str] = []
+    video = [_video("aaaaaaaaaaa", "Camille Exemple invitée")]
+
+    (document,) = _reader(video, asked=asked, runs=runs).fetch(_source(), since=None)
+
+    assert document.candidate_id == "camille-exemple"
+    assert not [u for u in asked if "/acts/" in u]
+    assert any("/actor-runs/earlier" in u for u in asked)
+
+
+def test_a_failed_audio_run_is_started_again(tmp_path: Path) -> None:
+    runs = AudioRuns(tmp_path / "runs.json")
+    runs.put("aaaaaaaaaaa", "earlier")
+    video = [_video("aaaaaaaaaaa", "Camille Exemple invitée")]
+
+    _reader(video, runs=runs, statuses={"earlier": "TIMED-OUT"}).fetch(_source(), since=None)
+
+    assert runs.get("aaaaaaaaaaa") == "run1"
+
+
+def test_a_long_video_may_take_longer_at_apify() -> None:
+    assert audio_wait_seconds(30 * 60) == 3000
+    assert audio_wait_seconds(3 * 3600) == 9000

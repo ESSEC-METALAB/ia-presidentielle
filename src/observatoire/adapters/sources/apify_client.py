@@ -5,6 +5,7 @@ whose platforms offer no affordable official access. One synchronous call per ac
 the run starts, waits, and returns its items. Every run carries a spending cap.
 """
 
+import contextlib
 import time
 from typing import Any
 
@@ -56,46 +57,66 @@ class ApifyClient:
             raise SourceUnavailableError(label, f"Apify {actor}: unexpected answer")
         return [item for item in items if isinstance(item, dict)]
 
-    def run_long(
-        self,
-        actor: str,
-        run_input: dict[str, Any],
-        *,
-        label: str,
-        max_wait_seconds: int = 1200,
-        poll_seconds: float = 10,
-    ) -> list[dict[str, Any]]:
-        """Like `run`, for a run that may outlast Apify's synchronous wait (5 minutes):
-        started, then polled until it ends."""
+    def start(
+        self, actor: str, run_input: dict[str, Any], *, label: str, timeout_seconds: int
+    ) -> str:
+        """Starts a run that may outlast Apify's synchronous wait (5 minutes): its id, for
+        `wait`. It runs at most `timeout_seconds`, on Apify's side."""
         if not self._token:
             raise SourceUnavailableError(label, "APIFY_TOKEN is not set")
         params: dict[str, str | float] = {
             "token": self._token,
             "maxTotalChargeUsd": self._max_charge_usd,
+            "timeout": timeout_seconds,
         }
         try:
             run = self._http.post(
                 _START.format(actor=actor.replace("/", "~")), params=params, json=run_input
             ).json()["data"]
+            return str(run["id"])
         except (httpx.HTTPError, ValueError, KeyError) as error:
             raise SourceUnavailableError(label, f"Apify {actor}: not started") from error
+
+    def status(self, run_id: str) -> str | None:
+        """READY, RUNNING, SUCCEEDED, FAILED, TIMED-OUT, ABORTED; None when unreadable."""
+        try:
+            data = self._http.get(_STATUS.format(run=run_id), params={"token": self._token})
+            return str(data.json()["data"]["status"])
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return None
+
+    def wait(
+        self,
+        run_id: str,
+        *,
+        label: str,
+        max_wait_seconds: int,
+        poll_seconds: float = 10,
+    ) -> list[dict[str, Any]]:
+        """The dataset items of a started run, once it has ended. Past `max_wait_seconds`,
+        SourceUnavailableError, the run going on at Apify: waiting again later costs
+        nothing more."""
         deadline = time.monotonic() + max_wait_seconds
-        while run.get("status") in ("READY", "RUNNING") and time.monotonic() < deadline:
-            time.sleep(poll_seconds)
-            try:
+        run: dict[str, Any] = {"id": run_id, "status": "RUNNING"}
+        while True:
+            # A passing hiccup of the API: ask again.
+            with contextlib.suppress(httpx.HTTPError, ValueError, KeyError):
                 run = self._http.get(
-                    _STATUS.format(run=run["id"]), params={"token": self._token}
+                    _STATUS.format(run=run_id), params={"token": self._token}
                 ).json()["data"]
-            except (httpx.HTTPError, ValueError, KeyError):
-                continue  # a passing hiccup of the API: ask again
+            if run.get("status") not in ("READY", "RUNNING") or time.monotonic() >= deadline:
+                break
+            time.sleep(poll_seconds)
         if run.get("status") != "SUCCEEDED":
-            raise SourceUnavailableError(label, f"Apify {actor}: {run.get('status')}")
+            raise SourceUnavailableError(label, f"Apify run {run_id}: {run.get('status')}")
         try:
             items = self._http.get(
                 _ITEMS.format(dataset=run["defaultDatasetId"]), params={"token": self._token}
             ).json()
-        except (httpx.HTTPError, ValueError) as error:
-            raise SourceUnavailableError(label, f"Apify {actor}: dataset unreadable") from error
+        except (httpx.HTTPError, ValueError, KeyError) as error:
+            raise SourceUnavailableError(
+                label, f"Apify run {run_id}: dataset unreadable"
+            ) from error
         return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
     def download(self, url: str, *, label: str, attempts: int = 3) -> bytes:
