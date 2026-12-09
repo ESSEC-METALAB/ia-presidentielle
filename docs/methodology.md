@@ -157,6 +157,21 @@ la revue du CTO, à valider ; changer la grille change la consigne, donc la vers
 noteur : tout est noté de nouveau. C'est le score qu'excluait la question ouverte 1
 ci-dessous, décidé en connaissance de cause.
 
+**Position sur plusieurs thèmes : pondération par ACP (9 décembre 2026).** À la demande
+du CTO, après l'analyse de R. Kübler : la moyenne de toutes les déclarations d'un candidat
+laissait le thème dont il parle le plus dominer sa position (Retailleau, 395 déclarations,
+la plupart sur la souveraineté, tirées de son programme). Dans la vue « tous les thèmes »
+du baromètre (ou plusieurs thèmes choisis), l'axe « Encadrer ↔ Accélérer » est désormais la
+moyenne de ses moyennes thème par thème, pondérées par le carré des coefficients de la
+première composante d'une ACP sur le tableau candidats × thèmes (thèmes renseignés pour au
+moins trois candidats, standardisés ; une case vide prend la moyenne du thème pour le seul
+calcul des poids). C'est la pondération des indicateurs composites du manuel de l'OCDE
+(2008). Mesuré le 9 décembre : la première composante explique 45 % de la variance ; les
+positions bougent de moins de 0,6 point, aucun candidat ne change de côté. L'axe
+« Concrétude » reste la moyenne des déclarations : son ACP n'expliquait que 27 % de la
+variance et donnait un poids nul à l'emploi et à l'énergie, des poids trop fragiles pour
+être publiés. Calcul fait par le site, à l'affichage, sur les notes publiées.
+
 **Notes Menace et Opportunité (16 novembre 2026).** À la demande du CTO, deux échelles
 de plus : `threat` (à quel point la citation présente l'IA comme un danger, 1 = pas du
 tout, 5 = danger grave en termes forts) et `opportunity` (de même pour une chance).
