@@ -60,6 +60,14 @@ Empty cells show *aucune position identifiée*. Absence is data. Hiding a gap
 would produce asymmetric coverage, which for an institution risks reading as an
 in-kind campaign benefit (code électoral art. L. 52-8).
 
+**Reference voiceprints are never committed.**
+A voiceprint is biometric data (RGPD art. 9) and this repository is public.
+`sources.yaml` lists *which recordings* define a voice; the vectors are rebuilt
+from them and the hash-pinned model on the machine that runs the video stage
+(`~/.cache/observatoire/voices`). Do not add them to the repo, an artifact, or
+a workflow upload. A voiceprint says a voice sounds like a candidate, not that
+the candidate said it: keep the video stage on known broadcaster channels.
+
 **`schema.py` stays provider-neutral.**
 One Pydantic model drives OpenAI's `strict: true` and Claude's
 `output_config.format`. The model is a config value. Keep it that way — it is
@@ -94,13 +102,23 @@ quote-in-source lint cannot catch it — the quote really is in the transcript, 
 is simply not his. `single` → documents, `multi` → leads.
 
 `transcribe.py` can promote a `multi` lead: speaker separation splits the audio
-into anonymous voices, and **a rule, not a model,** names one — the dominant
-voice of a video whose title names exactly one candidate. That rule
-(`DOMINANT_SHARE`) is a placeholder and **unmeasured**; it is wrong whenever a
-title names who is discussed rather than who speaks. It only runs in
-`video-smoke.yml`, on a throwaway database. Do not wire it into `daily.yml`
-until it has been scored against hand-labelled videos. Its documents are
-`tier_confirmed=False`, always.
+into anonymous voices, and `voiceprint.py` names one only when it matches the
+candidate's **reference recordings** (`voice:` in `sources.yaml`). The model
+turns audio into vectors; the naming is a cosine comparison against fixed
+thresholds and references an editor chose. A title is never evidence of who
+speaks: the dominant-voice-of-a-titled-video rule this replaced was right 5
+times in 14 (`experiments/speaker_id`), crediting editorialists, a pollster
+and another party's leader to whoever the title mentioned.
+
+The thresholds (`MATCH_SCORE`, `MATCH_AGREE`) are **provisional** until
+`gold/voiceprint_labels.csv` is labelled by ear and scored with
+`scripts/score_voiceprint_labels.py`. It only runs in `video-smoke.yml`, on a
+throwaway database. Do not wire it into `daily.yml` until those labels exist.
+Its documents are `tier_confirmed=False`, always.
+
+If the references fail their own checks (a person's windows disagree, or two
+people sound alike), the stage examines nothing rather than judging against a
+bad reference — a judged lead is marked done and never looked at again.
 
 **YouTube extraction does not work from CI; listing does.**
 Measured 2026-09-21 on a runner, twice, including with `--js-runtimes node` to
@@ -156,6 +174,12 @@ bilingual on each claim record.
 ---
 
 ## Operational
+
+**Commits carry no AI attribution.** Never add `Co-Authored-By: Claude …` (or
+any other AI co-author or "Generated with" line) to a commit message in this
+repository. Commits are authored as `Teddy
+<308714208+teddyatessec@users.noreply.github.com>` and pushed with the
+`teddyatessec` GitHub account.
 
 **Never delete `data/observatoire.db` while a process holds it open.**
 Doing so, then starting a second writer on the same path, cost ~40 minutes and

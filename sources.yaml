@@ -10,12 +10,25 @@
 # press conference or hearing a journalist's question is indistinguishable from
 # the candidate's answer. Channels default to `multi`; use `single` only for a
 # specific speech or conference talk added by hand.
+#
+# voice — reference recordings of the person speaking alone, as windows of
+# public videos (`from`/`to` as mm:ss or h:mm:ss, at least 60 s, two or more
+# per person so each can be checked against the others). transcribe.py names
+# a voice in a multi-speaker video only when it matches these. The vectors
+# built from them are biometric data and are never committed: they are
+# rebuilt on the machine that runs the video stage. Choosing a window is an
+# editorial decision, reviewed like a source.
 
 people:
   - slug: bruno-retailleau
     name: Bruno Retailleau
     party: LR
     match: [Retailleau]
+    # Proposed 2026-12-07 from the voiceprint experiment; to be listened to
+    # and approved by an editor before the video stage relies on them.
+    voice:
+      - {url: "https://www.youtube.com/watch?v=WRK3jznr3Js", from: "15:41", to: "30:41"}  # own channel, « Discours à la jeunesse »
+      - {url: "https://www.youtube.com/watch?v=W95BdEaUWjM", from: "20:31", to: "35:31"}  # AFP, first campaign speech
     sources:
       # 56 pages, 104,883 chars, 14 mentions of "intelligence artificielle".
       # Worth more than all 45 party-feed documents combined.
@@ -36,6 +49,11 @@ people:
     name: Jean-Luc Mélenchon
     party: LFI
     match: [Mélenchon, Melenchon]
+    # Proposed 2026-12-07 from the voiceprint experiment; to be listened to
+    # and approved by an editor before the video stage relies on them.
+    voice:
+      - {url: "https://www.youtube.com/watch?v=WHpohBgitRc", from: "23:00", to: "38:00"}  # own channel, Besançon
+      - {url: "https://www.youtube.com/watch?v=yrjWwsV4zS4", from: "21:05", to: "36:05"}  # own channel, Marseille
     sources:
       - {type: rss, url: "https://lafranceinsoumise.fr/feed/", tier: "2", max: 15}
       # one-off archive backfill; RSS carries the delta
@@ -45,6 +63,11 @@ people:
     name: Olivier Faure
     party: PS
     match: ["Olivier Faure"]          # "Faure" alone is a common surname
+    # Proposed 2026-12-07 from the voiceprint experiment; to be listened to
+    # and approved by an editor before the video stage relies on them.
+    voice:
+      - {url: "https://www.youtube.com/watch?v=8voCG-kLQZU", from: "24:03", to: "39:03"}  # PS channel, 81e Congrès
+      - {url: "https://www.youtube.com/watch?v=Uruy08eADD4", from: "0:00", to: "13:31"}  # BFMTV, municipales speech
     sources:
       # Député, Seine-et-Marne. Attribution is by actor id, so the surname
       # problem above does not arise here at all.
@@ -59,6 +82,12 @@ people:
     name: Gabriel Attal
     party: Renaissance
     match: [Attal]
+    # Proposed 2026-12-07 from the voiceprint experiment; to be listened to
+    # and approved by an editor before the video stage relies on them.
+    voice:
+      - {url: "https://www.youtube.com/watch?v=9N4TjppEP28", from: "17:31", to: "32:31"}  # BFMTV, discours de rentrée
+      - {url: "https://www.youtube.com/watch?v=lxYh3E-qkDk", from: "0:00", to: "5:08"}  # LCP, 30/06/2024
+      - {url: "https://www.youtube.com/watch?v=km36JHgX7pY", from: "0:00", to: "7:07"}  # LCP, 07/07/2024
     sources:
       # Renaissance publishes no working feed and the France 2040 plan has no
       # document, so until this his only coverage was press leads. Député,
@@ -69,6 +98,11 @@ people:
     name: Édouard Philippe
     party: Horizons
     match: ["Édouard Philippe", "Edouard Philippe"]   # "Philippe" alone is a first name
+    # Proposed 2026-12-07 from the voiceprint experiment; to be listened to
+    # and approved by an editor before the video stage relies on them.
+    voice:
+      - {url: "https://www.youtube.com/watch?v=tZuZwWpT4ak", from: "0:00", to: "19:21"}  # own channel, retraites
+      - {url: "https://www.youtube.com/watch?v=x3M5uM4xtjU", from: "29:49", to: "44:49"}  # AFP, first campaign speech
     sources:
       # No feed on his site; a standing priorities page, re-read each run.
       - {type: page, url: "https://www.edouardphilippe.fr/priorites/pour-une-france-plus-conquerante",
@@ -78,6 +112,11 @@ people:
     name: Marine Le Pen
     party: RN
     match: ["Marine Le Pen"]          # bare "Le Pen" is ambiguous
+    # Proposed 2026-12-07 from the voiceprint experiment; to be listened to
+    # and approved by an editor before the video stage relies on them.
+    voice:
+      - {url: "https://www.youtube.com/watch?v=3jM21BgsATw", from: "23:21", to: "38:21"}  # own channel, Orléans
+      - {url: "https://www.youtube.com/watch?v=axv_QAYe4Z8", from: "16:00", to: "31:00"}  # own channel, Hénin-Beaumont
     sources:
       # Députée, Pas-de-Calais: 74 séances, 257k chars, still speaking in 2026.
       - {type: an, acteur: "PA720614", tier: "1"}
@@ -86,6 +125,11 @@ people:
     name: Jordan Bardella
     party: RN
     match: [Bardella]
+    # Proposed 2026-12-07 from the voiceprint experiment; to be listened to
+    # and approved by an editor before the video stage relies on them.
+    voice:
+      - {url: "https://www.youtube.com/watch?v=vgkh4N9OFiM", from: "12:49", to: "27:49"}  # own channel, Orléans
+      - {url: "https://www.youtube.com/watch?v=oIZW6ECTSSI", from: "14:12", to: "29:12"}  # own channel, Bordeaux
     # Zero turns in the Assemblée: he is an MEP. His verbatim record is the
     # European Parliament's, which needs its own fetcher.
     sources: []

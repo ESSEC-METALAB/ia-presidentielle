@@ -70,6 +70,15 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           ollama pull "$MODEL"
 
+      # Who each candidate's voice is, from the `voice:` windows in
+      # sources.yaml. Built once into the runner account's cache and reused
+      # until those windows or the model change. The vectors are biometric
+      # data: they stay in that cache and are never uploaded with the
+      # artifact. Fails here, visibly, if a person's windows disagree or two
+      # people's references sound alike.
+      - name: Voice references
+        run: uv run python -m observatoire.transcribe --references-only
+
       - name: A throwaway corpus holding only this channel
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
