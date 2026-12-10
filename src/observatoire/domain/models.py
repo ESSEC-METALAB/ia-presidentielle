@@ -149,6 +149,13 @@ class VoiceNames(_Frozen):
     voices: tuple[VoiceName, ...]
 
 
+class VoiceCheck(_Frozen):
+    """A second reading of the words given to a candidate, before they are published."""
+
+    confirmed: bool
+    reason: str = ""
+
+
 class ExtractedText(_Frozen):
     text: str
     title: str | None

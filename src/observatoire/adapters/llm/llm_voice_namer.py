@@ -1,5 +1,7 @@
 """Voice namer backed by any LLMClient: who each voice of a diarized programme is, from
-the versioned prompt `name_voices.v2.md`, the video's heading and what each voice says."""
+the versioned prompt `name_voices.v2.md`, the video's heading and what each voice says;
+then, before publication, a second reading of the words given to a candidate
+(`confirm_voice.v1.md`)."""
 
 import hashlib
 import json
@@ -10,10 +12,13 @@ from pydantic import ValidationError
 from observatoire.adapters.llm.prompt_template import _LEADING_COMMENT, PROMPTS_DIR
 from observatoire.domain.annotation import Prompt, ResponseSchema
 from observatoire.domain.errors import MalformedAnnotationError
-from observatoire.domain.models import VoiceName, VoiceNames, VoiceTurn
+from observatoire.domain.models import VoiceCheck, VoiceName, VoiceNames, VoiceTurn
 from observatoire.domain.ports import LLMClient
 
 PROMPT = "name_voices.v2"
+CONFIRM_PROMPT = "confirm_voice.v1"
+# The words sent for a second reading: their start, where a voice says who it is.
+CONFIRM_CHARS = 15_000
 # A transcript longer than this keeps its start, where guests are introduced, and its end.
 MAX_CHARS = 60_000
 ROLES = ("journalist", "other", "unknown")
@@ -21,11 +26,20 @@ ROLES = ("journalist", "other", "unknown")
 
 class LLMVoiceNamer:
     def __init__(self, client: LLMClient, name: str = PROMPT) -> None:
-        raw = (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
         self._client = client
-        self._system = _LEADING_COMMENT.sub("", raw).strip()
-        digest = hashlib.sha256(self._system.encode()).hexdigest()[:12]
-        self._version = f"{client.model}+{name}@{digest}"
+        self._system, self._version = _prompt(client, name)
+        self._confirm_system, self._confirm_version = _prompt(client, CONFIRM_PROMPT)
+
+    def confirm(self, heading: str, candidate: str, words: str) -> VoiceCheck:
+        user = f"Candidate: {candidate}\n\n{heading}\n\n---\n\nThe voice's words:\n\n"
+        user += words[:CONFIRM_CHARS]
+        prompt = Prompt(version=self._confirm_version, system=self._confirm_system, user=user)
+        schema = json.dumps(VoiceCheck.model_json_schema())
+        response = self._client.complete(prompt, ResponseSchema(name="check", json_schema=schema))
+        try:
+            return VoiceCheck.model_validate_json(response.content)
+        except ValidationError as error:
+            raise MalformedAnnotationError("voice check unreadable") from error
 
     def name(
         self, heading: str, turns: Sequence[VoiceTurn], candidates: Mapping[str, str]
@@ -53,6 +67,13 @@ class LLMVoiceNamer:
             return list(VoiceNames.model_validate_json(response.content).voices)
         except ValidationError as error:
             raise MalformedAnnotationError("voice names unreadable") from error
+
+
+def _prompt(client: LLMClient, name: str) -> tuple[str, str]:
+    raw = (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
+    system = _LEADING_COMMENT.sub("", raw).strip()
+    digest = hashlib.sha256(system.encode()).hexdigest()[:12]
+    return system, f"{client.model}+{name}@{digest}"
 
 
 def transcript(turns: Sequence[VoiceTurn]) -> str:

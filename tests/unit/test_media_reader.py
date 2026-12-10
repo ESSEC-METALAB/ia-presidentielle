@@ -23,7 +23,7 @@ from observatoire.adapters.sources.youtube_reader import SetAside, VideoLedger, 
 from observatoire.adapters.sources.youtube_reader import _video as as_video
 from observatoire.config.registry import MediaChannel, MediaSettings, media_sources
 from observatoire.domain.errors import AnnotationUnavailableError
-from observatoire.domain.models import Source, VoiceName, VoiceTurn
+from observatoire.domain.models import Source, VoiceCheck, VoiceName, VoiceTurn
 from support import FrozenClock, candidate
 
 QUESTION = "Bonjour Camille Exemple, merci d'être avec nous. Que proposez-vous sur l'IA ?"
@@ -69,10 +69,18 @@ class _Diarizer:
 class _Namer:
     """speaker_1 is the journalist; speaker_2 is `who`."""
 
-    def __init__(self, who: str = "camille-exemple", error: bool = False) -> None:
+    def __init__(
+        self, who: str = "camille-exemple", error: bool = False, confirmed: bool = True
+    ) -> None:
         self.who = who
         self.error = error
+        self.confirmed = confirmed
         self.calls = 0
+        self.checked: list[str] = []
+
+    def confirm(self, heading: str, candidate: str, words: str) -> VoiceCheck:
+        self.checked.append(candidate)
+        return VoiceCheck(confirmed=self.confirmed, reason="un manifestant, pas le candidat")
 
     def name(
         self, heading: str, turns: Sequence[VoiceTurn], candidates: Mapping[str, str]
@@ -543,3 +551,28 @@ def test_a_montage_heard_before_is_not_kept(tmp_path: Path) -> None:
     (screened,) = _reader(video, cache=cache).screen(_source(), since=None)
 
     assert screened.reason == "édito, chronique ou analyse"
+
+
+def test_words_given_to_a_candidate_are_read_again_before_they_are_kept() -> None:
+    namer = _Namer()
+
+    (document,) = _reader([_video("aaaaaaaaaaa", "Camille Exemple invitée")], namer=namer).fetch(
+        _source(), since=None
+    )
+
+    assert document.candidate_id == "camille-exemple"
+    assert namer.checked == ["Camille Exemple (Parti Exemple)"]
+
+
+def test_words_the_second_reading_refuses_are_set_aside(tmp_path: Path) -> None:
+    store = SetAside(tmp_path / "aside.json")
+    namer = _Namer(confirmed=False)
+    video = [_video("aaaaaaaaaaa", "Camille Exemple invitée")]
+
+    documents = _reader(video, namer=namer, set_aside=store).fetch(_source(), since=None)
+    (screened,) = _reader(video, set_aside=SetAside(tmp_path / "aside.json")).screen(
+        _source(), since=None
+    )
+
+    assert documents == []
+    assert screened.reason == "déjà écartée"

@@ -12,8 +12,10 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p data/raw data/reports data/logs
-# A fresh container runs no update: a lock left by a run the redeploy cut short is stale.
+# A fresh container runs no update: a lock left by a run the redeploy cut short is stale,
+# and so are the claims of the media videos it was hearing.
 rm -rf data/.daily.lock
+rm -f data/media-hearings/*.claim
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
 

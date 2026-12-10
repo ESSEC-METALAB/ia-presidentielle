@@ -31,6 +31,7 @@ from observatoire.domain.models import (
     Source,
     SourceOutcome,
     SpeechVerdict,
+    VoiceCheck,
     VoiceName,
     VoiceTurn,
 )
@@ -71,6 +72,11 @@ class VoiceNamer(Protocol):
         """Who each voice is. `heading`: the video's channel, title and description;
         `candidates`: id -> name and party. Raises AnnotationUnavailableError or
         MalformedAnnotationError."""
+        ...
+
+    def confirm(self, heading: str, candidate: str, words: str) -> VoiceCheck:
+        """Whether `words`, given to `candidate` (name and party), are theirs, spoken for
+        this programme. Raises AnnotationUnavailableError or MalformedAnnotationError."""
         ...
 
 

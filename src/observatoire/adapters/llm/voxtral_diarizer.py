@@ -25,16 +25,17 @@ class VoxtralDiarizer:
         *,
         api_key: str,
         model: str = MODEL,
-        attempts: int = 5,
-        retry_seconds: float = 30,
-        at_once: int = 3,
+        attempts: int = 6,
+        retry_seconds: float = 10,
+        at_once: int = 8,
     ) -> None:
         self._http = http
         self._api_key = api_key
         self._model = model
         self._attempts = attempts
         self._retry_seconds = retry_seconds
-        # Many requests at once drew 502, 504 and 520 answers on 2026-12-09.
+        # Voxtral answers 502, 504 or 520 to about one request in three (measured on
+        # 2026-12-10, whatever the load): a few at once, each tried again shortly.
         self._slots = threading.BoundedSemaphore(at_once)
 
     def diarize(self, audio: bytes, filename: str) -> list[VoiceTurn]:

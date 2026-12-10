@@ -339,6 +339,19 @@ class MediaReader:
         if len(text.split()) < MIN_WORDS:
             self._set_aside.add(aside, f"le candidat y parle peu (moins de {MIN_WORDS} mots)")
             return None
+        # A second reading before publication: on 2026-12-10 the namer gave a young
+        # protester's words, and a 2017 debate clip, to candidates.
+        assert self._namer is not None
+        label = self._speakers.get(source.candidate_id, source.candidate_id)
+        try:
+            check = self._namer.confirm(_heading(video), label, text)
+        except (AnnotationUnavailableError, MalformedAnnotationError) as error:
+            _log.warning("media_voice_unchecked", video=video.id, error=str(error))
+            return None  # not remembered: the next run asks again
+        if not check.confirmed:
+            _log.info("media_voice_refused", video=video.id, candidate=source.candidate_id)
+            self._set_aside.add(aside, f"contre-vérification : {check.reason}"[:300])
+            return None
         kept = self._stored.setdefault(source.candidate_id, [])
         if any(containment(text, other) >= MEDIA_CONTAINMENT for other in kept):
             self._set_aside.add(aside, "déjà dans le registre (même discours ou interview)")
@@ -438,10 +451,7 @@ class MediaReader:
         earlier: Sequence[str] = (),
     ) -> list[VoiceName] | None:
         assert self._namer is not None
-        heading = (
-            f"Video title: {video.title}\nPublished on: {video.published_on}"
-            f"\nDescription: {video.description[:1200]}"
-        )
+        heading = _heading(video)
         if part:
             heading += (
                 f"\n\nThis is part {part + 1} of a long programme, heard in 20-minute parts; its"
@@ -494,6 +504,13 @@ def words_of(hearing: Hearing, candidate: str) -> str:
     """The candidate's turns, one paragraph each: the voices named them, for sure."""
     voices = {n.speaker_id for n in hearing.names if n.who == candidate and n.sure}
     return "\n\n".join(t.text for t in hearing.turns if t.speaker in voices)
+
+
+def _heading(video: Video) -> str:
+    return (
+        f"Video title: {video.title}\nPublished on: {video.published_on}"
+        f"\nDescription: {video.description[:1200]}"
+    )
 
 
 def priority(video: Video, keep: re.Pattern[str], group: re.Pattern[str] | None) -> tuple[int, int]:

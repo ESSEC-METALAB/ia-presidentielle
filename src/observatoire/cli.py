@@ -808,7 +808,7 @@ def _media_hear(args: argparse.Namespace, settings: Settings, registry: Registry
             flush=True,
         )
         # Most of a hearing is waiting for Apify's download; Voxtral takes a few at a time.
-        with ThreadPoolExecutor(max_workers=20) as pool:
+        with ThreadPoolExecutor(max_workers=25) as pool:
             futures = {pool.submit(reader.hear, *sv): sv[1] for sv in ranked}
             for future in as_completed(futures):
                 video, names = futures[future], future.result()

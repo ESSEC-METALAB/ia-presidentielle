@@ -365,6 +365,14 @@ Une vidéo ne dit pas qui parle. Depuis le 9 décembre 2026, chaque vidéo reten
    Une émission longue est écoutée par morceaux de 20 minutes ; pour nommer les voix d'un
    morceau, Mistral reçoit aussi le début de l'émission, où les invités sont présentés,
    et les candidats déjà reconnus.
+4. Avant d'être gardées, les phrases données à un candidat sont relues par Mistral, avec le
+   titre, la date et la description de l'émission (consigne `confirm_voice.v1.md`) :
+   est-ce bien lui, en personne, pour cette émission ? Les paroles d'un autre (un
+   journaliste, un manifestant, un autre élu) et les extraits d'archives (un montage
+   où Mélenchon parle de Fillon comme d'un rival) sont écartés ; dans le doute aussi.
+   Ajoutée le 10 décembre 2026, après qu'un jeune manifestant et un extrait du débat de
+   2017 ont été donnés à des candidats ; sur ces cas et trois vraies interviews, la
+   relecture a eu raison six fois sur six.
 
 Voxtral sait aussi nommer les voix à partir d'extraits de référence ; mesuré le
 9 décembre, il a donné les questions d'une journaliste à une candidate et, avec un seul
