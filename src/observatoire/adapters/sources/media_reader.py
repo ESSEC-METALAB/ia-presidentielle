@@ -55,7 +55,6 @@ from pydantic import BaseModel, ConfigDict
 from observatoire.adapters.sources.apify_client import ApifyClient
 from observatoire.adapters.sources.documents import make_document
 from observatoire.adapters.sources.youtube_reader import (
-    CHECK_ATTEMPTS,
     Screened,
     SetAside,
     Video,
@@ -69,7 +68,7 @@ from observatoire.domain.errors import (
     MalformedAnnotationError,
     SourceUnavailableError,
 )
-from observatoire.domain.models import RawDocument, Source, VoiceName, VoiceTurn
+from observatoire.domain.models import RawDocument, Source, VoiceCheck, VoiceName, VoiceTurn
 from observatoire.domain.ports import Clock, Diarizer, VoiceNamer
 
 _log = structlog.get_logger(__name__)
@@ -77,6 +76,9 @@ _log = structlog.get_logger(__name__)
 AUDIO_ACTOR = "memo23/youtube-video-downloader"  # 0.02 to 0.04 USD a video, any length
 # Voxtral reads at most 60 minutes per request: a longer recording is heard in parts.
 PART_MINUTES = 20
+# Mistral answered 520 to about one call in three on 2026-12-10: a failed naming loses the
+# whole video's hearing, so it is tried six times.
+MISTRAL_ATTEMPTS = 6
 # Fewer words than this from the candidate: not their interview.
 MIN_WORDS = 150
 # The candidate's words share this much of their eight-word sequences with a text of
@@ -341,12 +343,8 @@ class MediaReader:
             return None
         # A second reading before publication: on 2026-12-10 the namer gave a young
         # protester's words, and a 2017 debate clip, to candidates.
-        assert self._namer is not None
-        label = self._speakers.get(source.candidate_id, source.candidate_id)
-        try:
-            check = self._namer.confirm(_heading(video), label, text)
-        except (AnnotationUnavailableError, MalformedAnnotationError) as error:
-            _log.warning("media_voice_unchecked", video=video.id, error=str(error))
+        check = self._confirm(source.candidate_id, video, text)
+        if check is None:
             return None  # not remembered: the next run asks again
         if not check.confirmed:
             _log.info("media_voice_refused", video=video.id, candidate=source.candidate_id)
@@ -365,6 +363,19 @@ class MediaReader:
             published_on=video.published_on,
             fetched_at=self._clock.now(),
         )
+
+    def _confirm(self, candidate: str, video: Video, text: str) -> VoiceCheck | None:
+        """The second reading of a candidate's words; None when Mistral did not answer."""
+        assert self._namer is not None
+        label = self._speakers.get(candidate, candidate)
+        for attempt in range(1, MISTRAL_ATTEMPTS + 1):
+            try:
+                return self._namer.confirm(_heading(video), label, text)
+            except (AnnotationUnavailableError, MalformedAnnotationError) as error:
+                _log.warning("media_voice_unchecked", video=video.id, error=str(error))
+                if attempt < MISTRAL_ATTEMPTS:
+                    time.sleep(self._retry_seconds * attempt)
+        return None
 
     def _hearing(self, source: Source, video: Video) -> Hearing | None:
         """The video heard and its voices named, from the cache or now; None when a step
@@ -459,12 +470,12 @@ class MediaReader:
                 f"\nCandidates recognised in earlier parts: {', '.join(earlier) or 'none'}."
                 f"\nOpening of the programme (part 1), where guests are introduced: {opening}"
             )
-        for attempt in range(1, CHECK_ATTEMPTS + 1):
+        for attempt in range(1, MISTRAL_ATTEMPTS + 1):
             try:
                 return checked(self._namer.name(heading, turns, self._speakers), turns)
             except (AnnotationUnavailableError, MalformedAnnotationError) as error:
                 _log.warning("voice_naming_unavailable", video=video.id, error=str(error))
-                if attempt < CHECK_ATTEMPTS:
+                if attempt < MISTRAL_ATTEMPTS:
                     time.sleep(self._retry_seconds * attempt)
         return None
 
