@@ -7,8 +7,10 @@ an annotator that found nothing.
 
 from collections import Counter
 from collections.abc import Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 import structlog
 
@@ -65,7 +67,11 @@ class AnnotateDocuments:
         relevance: RelevanceFilter,
         reviewer: DraftReviewer,
         clock: Clock,
+        workers: int = 1,
     ) -> None:
+        """`workers`: annotator calls at once. The store is written from the calling
+        thread only: SQLite connections stay in their thread."""
+        self._workers = workers
         self._corpus = corpus
         self._segments = segments
         self._store = store
@@ -97,6 +103,7 @@ class AnnotateDocuments:
         if not rebuild:
             done.update(self._store.annotated_segments(version))
         tally = _Tally()
+        todo: list[_Passage] = []
         for passage in self._passages(candidates, sources, since):
             tally.segments_read += 1
             segment = passage.segment
@@ -104,10 +111,14 @@ class AnnotateDocuments:
                 tally.not_relevant += 1
             elif done.get(segment.id) == content_hash(segment.text):
                 tally.already_annotated += 1
-            elif limit is not None and tally.annotated + tally.failed >= limit:
+            elif limit is not None and len(todo) >= limit:
                 tally.pending += 1
             else:
-                self._annotate(passage, tally)
+                todo.append(passage)
+        with ThreadPoolExecutor(max_workers=max(1, self._workers)) as pool:
+            futures = {pool.submit(self._annotator.annotate, p.segment, p.context): p for p in todo}
+            for future in as_completed(futures):
+                self._store_answer(futures[future], future, tally)
         return AnnotationReport(
             annotator_version=version,
             segments_read=tally.segments_read,
@@ -151,10 +162,10 @@ class AnnotateDocuments:
             for segment in segmentation.segments:
                 yield _Passage(segment, document, context)
 
-    def _annotate(self, passage: _Passage, tally: _Tally) -> None:
+    def _store_answer(self, passage: _Passage, future: Future[Any], tally: _Tally) -> None:
         segment = passage.segment
         try:
-            drafts = self._annotator.annotate(segment, passage.context)
+            drafts = future.result()
         except (AnnotationUnavailableError, MalformedAnnotationError) as error:
             tally.failed += 1
             _log.warning("annotation_failed", segment_id=segment.id, error=str(error))

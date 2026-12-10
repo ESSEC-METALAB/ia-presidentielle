@@ -70,6 +70,7 @@ def _run(
     rebuild: bool = False,
     covered_by: tuple[str, ...] = (),
     shown: bool | None = None,
+    workers: int = 1,
 ) -> AnnotationReport:
     use_case = AnnotateDocuments(
         corpus=store,
@@ -79,6 +80,7 @@ def _run(
         relevance=RELEVANCE,
         reviewer=GATES,
         clock=FrozenClock(),
+        workers=workers,
     )
     return use_case.run(
         [candidate().model_copy(update={"shown": shown})],
@@ -260,3 +262,16 @@ def test_replaying_a_verified_edition_with_a_rebuild_annotates_it_again() -> Non
     report = _run(store, edition, rebuild=True, covered_by=("edition",))
 
     assert report.annotated == 1
+
+
+def test_passages_annotated_in_parallel_are_all_stored() -> None:
+    store = InMemoryStore()
+    texts = [f"{AI} Passage {i}." for i in range(12)]
+    _segmented(store, document(" ".join(texts)), *texts)
+    annotator = ScriptedAnnotator({t: [draft("une autorité de contrôle de l'IA")] for t in texts})
+
+    report = _run(store, annotator, workers=4)
+
+    assert report.annotated == 12
+    assert len(store.annotations) == 12
+    assert _run(store, annotator, workers=4).already_annotated == 12

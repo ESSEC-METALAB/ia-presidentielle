@@ -254,6 +254,9 @@ def _add_annotate(commands: "argparse._SubParsersAction[argparse.ArgumentParser]
     )
     annotate.add_argument("--limit", type=int, help="nombre maximal de passages envoyés")
     annotate.add_argument(
+        "--workers", type=int, default=8, help="appels au modèle en parallèle (Mistral)"
+    )
+    annotate.add_argument(
         "--rebuild",
         action="store_true",
         help="réannoter ce qui l'est déjà (après un changement du filtre ou des contrôles)",
@@ -386,8 +389,9 @@ def _annotate(args: argparse.Namespace, settings: Settings, registry: Registry) 
         dry_run = isinstance(client, FakeLLMClient | BatchRequestWriter)
         if isinstance(client, FakeLLMClient):
             print("Faux annotateur (LLM_PROVIDER=fake) : essai à blanc, rien n'est enregistré.")
+        usage = BufferedUsage()
         if not dry_run:
-            client = UsageRecordingClient(client, repository, clock, "annotate")
+            client = UsageRecordingClient(client, usage, clock, "annotate")
         annotator = LLMAnnotator(
             client, PromptTemplate(PROMPT, taxonomy.dimensions), taxonomy.dimension_ids
         )
@@ -399,6 +403,8 @@ def _annotate(args: argparse.Namespace, settings: Settings, registry: Registry) 
             relevance=TermRelevanceFilter(taxonomy.relevance),
             reviewer=AnnotationGates(taxonomy.dimension_ids, taxonomy.gates),
             clock=clock,
+            # Recorded answers and batch files stay in order, one call at a time.
+            workers=args.workers if (args.llm or settings.llm_provider) == "mistral" else 1,
         )
         report = use_case.run(
             registry.candidates,
@@ -408,6 +414,7 @@ def _annotate(args: argparse.Namespace, settings: Settings, registry: Registry) 
             rebuild=args.rebuild,
             covered_by=registry.publication.verified_annotators,
         )
+        usage.flush(repository)
     _print_annotation(report)
     if isinstance(client, BatchRequestWriter):
         args.batch_out.parent.mkdir(parents=True, exist_ok=True)
