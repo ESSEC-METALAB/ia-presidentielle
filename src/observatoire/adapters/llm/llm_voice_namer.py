@@ -1,5 +1,5 @@
 """Voice namer backed by any LLMClient: who each voice of a diarized programme is, from
-the versioned prompt `name_voices.v1.md`, the video's heading and what each voice says."""
+the versioned prompt `name_voices.v2.md`, the video's heading and what each voice says."""
 
 import hashlib
 import json
@@ -13,7 +13,7 @@ from observatoire.domain.errors import MalformedAnnotationError
 from observatoire.domain.models import VoiceName, VoiceNames, VoiceTurn
 from observatoire.domain.ports import LLMClient
 
-PROMPT = "name_voices.v1"
+PROMPT = "name_voices.v2"
 # A transcript longer than this keeps its start, where guests are introduced, and its end.
 MAX_CHARS = 60_000
 ROLES = ("journalist", "other", "unknown")

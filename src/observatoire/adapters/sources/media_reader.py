@@ -251,6 +251,10 @@ class MediaReader:
         # Heard already, with this candidate's voice in it: theirs, whatever the title.
         if video.id in self._heard and self._recognised(video.id, candidate):
             checks: tuple[tuple[bool, str], ...] = (
+                (
+                    bool(self._skip and self._skip.search(video.title)),
+                    "édito, chronique ou analyse",
+                ),
                 ((candidate, video.id) in self._known, "déjà collectée"),
                 (_aside(candidate, video.id) in self._set_aside, "déjà écartée"),
             )
@@ -434,7 +438,10 @@ class MediaReader:
         earlier: Sequence[str] = (),
     ) -> list[VoiceName] | None:
         assert self._namer is not None
-        heading = f"Video title: {video.title}\nDescription: {video.description[:1200]}"
+        heading = (
+            f"Video title: {video.title}\nPublished on: {video.published_on}"
+            f"\nDescription: {video.description[:1200]}"
+        )
         if part:
             heading += (
                 f"\n\nThis is part {part + 1} of a long programme, heard in 20-minute parts; its"

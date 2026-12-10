@@ -527,3 +527,19 @@ def test_a_refused_apify_start_waits_for_a_slot() -> None:
     )
 
     assert apify.start("a/b", {}, label="x", timeout_seconds=60) == "run9"
+
+
+def test_a_montage_heard_before_is_not_kept(tmp_path: Path) -> None:
+    cache = HearingCache(tmp_path / "hearings")
+    cache.put(
+        "aaaaaaaaaaa",
+        Hearing(
+            turns=(VoiceTurn(speaker="p0:s2", start=0, end=300, text=ANSWER),),
+            names=(VoiceName(speaker_id="p0:s2", who="camille-exemple", sure=True, evidence="x"),),
+        ),
+    )
+    video = [_video("aaaaaaaaaaa", "Camille Exemple : l'édito du jour")]
+
+    (screened,) = _reader(video, cache=cache).screen(_source(), since=None)
+
+    assert screened.reason == "édito, chronique ou analyse"

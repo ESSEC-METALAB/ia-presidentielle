@@ -357,7 +357,7 @@ Une vidéo ne dit pas qui parle. Depuis le 9 décembre 2026, chaque vidéo reten
    0,0035 dollar la minute, par morceaux de 20 minutes au plus) ;
 3. Mistral lit ce que dit chaque voix, avec le titre et la description de la vidéo, et dit
    qui elle est : un candidat de la liste, un journaliste, une autre personne
-   (consigne `name_voices.v1.md`). Une voix n'est celle d'un candidat que si le modèle en
+   (consigne `name_voices.v2.md`). Une voix n'est celle d'un candidat que si le modèle en
    est sûr et cite une preuve (« Bonjour Fabien Roussel », puis cette voix répond) que le
    code retrouve dans la transcription ; un candidat donné à deux voix ne l'est à aucune.
    Seules ses phrases sont gardées, un paragraphe par tour de parole ; dans un débat,

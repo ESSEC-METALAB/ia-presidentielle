@@ -122,6 +122,17 @@ media:
     - "\\bcoulisses"
     - "\\brevue de presse"
     - "\\bbest[- ]of"
+    # Montages of excerpts: old words heard as new (2017 debate clips, 2026-12-10).
+    - "\\br[ée]sum[ée]"
+    - "\\bmoments forts"
+    - "\\bmeilleurs moments"
+    - "\\bextraits?\\b"
+    - "\\bcompil"
+    - "\\barchives?\\b"
+    - "\\bretour sur\\b"
+    - "\\bce qu'il faut retenir"
+    - "\\bd[ée]brief"
+    - "\\bce que .{0,40}r[ée]v[ée]l[ée]"
   channels:
     - {id: france24, name: "France 24", channel: "UCCCPCZNChQdGa9EkATeye4g", url: "https://www.youtube.com/@FRANCE24"}
     - {id: bfmtv, name: "BFMTV", channel: "UCXwDLMDV86ldKoFVc_g8P0g", url: "https://www.youtube.com/@BFMTV"}
