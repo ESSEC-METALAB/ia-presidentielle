@@ -138,6 +138,7 @@ observatoire/
   transcript.py   YouTube caption cleaning, quote→timestamp, AI prefilter.
   transcribe.py   Video leads → documents: audio, speaker turns, attribution.
   voiceprint.py   Which anonymous voice is a candidate: references and thresholds.
+                  (Video pipeline guide: docs/video/README.md)
   extract.py      Chunking, batch submit/collect, provenance artifacts.
   clients.py      Provider batch clients. Shapes read from current API docs.
   lint.py         The quality gates. Every one fails the build.
