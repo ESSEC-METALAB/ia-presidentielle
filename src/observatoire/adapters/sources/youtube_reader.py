@@ -132,6 +132,19 @@ class YoutubeApi:
             videos.extend(_video(item) for item in answer.get("items") or [])
         return [v for v in videos if in_window(v.published_on, since)][:limit]
 
+    def videos(self, ids: Sequence[str]) -> list[tuple[str, Video]]:
+        """These videos, each with the id of its channel."""
+        found: list[tuple[str, Video]] = []
+        for start in range(0, len(ids), 50):
+            answer = self._get(
+                "videos",
+                {"part": "snippet,contentDetails", "id": ",".join(ids[start : start + 50])},
+                "videos",
+            )
+            for item in answer.get("items") or []:
+                found.append((str((item.get("snippet") or {}).get("channelId")), _video(item)))
+        return found
+
     def _get(self, endpoint: str, params: dict[str, str], label: str) -> dict[str, Any]:
         if not self._key:
             raise SourceUnavailableError(label, "YOUTUBE_API_KEY is not set")

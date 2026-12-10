@@ -8,7 +8,7 @@ import argparse
 import sys
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -145,7 +145,17 @@ def _parser() -> argparse.ArgumentParser:
         help="médias : écoute les vidéos retenues, les débats d'abord (payant : Apify, Mistral)",
     )
     hear.add_argument("--limit", type=int, required=True, help="vidéos à écouter au plus")
+    hear.add_argument(
+        "--videos",
+        nargs="+",
+        metavar="ID",
+        help="seulement ces vidéos YouTube, sans passer les filtres (ex. : reprendre des"
+        " téléchargements faits avec une autre clé Apify)",
+    )
     hear.set_defaults(handler=_media_hear)
+    commands.add_parser(
+        "media-sources", help="médias : identifiants des sources, un par ligne (gratuit)"
+    ).set_defaults(handler=_media_sources)
     scan = commands.add_parser(
         "youtube-scan",
         help="chaînes YouTube : vidéos retenues ou écartées par les filtres gratuits (gratuit)",
@@ -746,6 +756,13 @@ def _media_reader(
     )
 
 
+def _media_sources(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    for source in registry.sources:
+        if source.kind == "media" and source.enabled:
+            print(source.id)
+    return 0
+
+
 def _media_hear(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
     """Hears up to --limit media videos over the whole window, the debates first; the next
     `collect` keeps what they gave, at no cost."""
@@ -767,21 +784,43 @@ def _media_hear(args: argparse.Namespace, settings: Settings, registry: Registry
             max_new_hearings=args.limit,
         )
         chosen: dict[str, tuple[Source, Video]] = {}
-        for source in (s for s in registry.sources if s.kind == "media" and s.enabled):
+        media = [s for s in registry.sources if s.kind == "media" and s.enabled]
+        if args.videos:
+            key = settings.youtube_api_key
+            api = YoutubeApi(client, key.get_secret_value() if key else None)
+            for channel, video in api.videos(args.videos):
+                source = next((s for s in media if s.options.get("channel") == channel), None)
+                if source is not None and not reader.heard(video.id):
+                    chosen[video.id] = (source, video)
+            media = []
+        for source in media:
             for screened in reader.screen(source, registry.collection.since):
-                if screened.reason is None and screened.video.id not in chosen:
-                    chosen[screened.video.id] = (source, screened.video)
+                video = screened.video
+                if (
+                    screened.reason is None
+                    and video.id not in chosen
+                    and not reader.heard(video.id)
+                ):
+                    chosen[video.id] = (source, video)
         ranked = sorted(chosen.values(), key=lambda sv: reader.rank(sv[1]))[: args.limit]
-        print(f"{len(chosen)} vidéo(s) à écouter ; {len(ranked)} maintenant, les débats d'abord")
-        # Most of a hearing is waiting for Apify's download: six at a time.
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            heard = list(pool.map(lambda sv: reader.hear(*sv), ranked))
-        usage.flush(repository)
-    for (_source, video), names in zip(ranked, heard, strict=True):
-        state = ", ".join(names) if names else ("aucun candidat" if names == [] else "ÉCHEC")
         print(
-            f"  {video.published_on} {video.seconds // 60:4d} min  {video.title[:70]}  -> {state}"
+            f"{len(chosen)} vidéo(s) à écouter ; {len(ranked)} maintenant, les débats d'abord",
+            flush=True,
         )
+        # Most of a hearing is waiting for Apify's download; Voxtral takes a few at a time.
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            futures = {pool.submit(reader.hear, *sv): sv[1] for sv in ranked}
+            for future in as_completed(futures):
+                video, names = futures[future], future.result()
+                state = (
+                    ", ".join(names) if names else ("aucun candidat" if names == [] else "ÉCHEC")
+                )
+                print(
+                    f"  {video.published_on} {video.seconds // 60:4d} min"
+                    f"  {video.title[:70]}  -> {state}",
+                    flush=True,
+                )
+        usage.flush(repository)
     return 0
 
 
@@ -826,7 +865,7 @@ def _diarizer(settings: Settings) -> Diarizer | None:
     """Voxtral, from the Mistral key; None without it (no media video is then heard)."""
     if settings.mistral_api_key is None:
         return None
-    # Up to 50 minutes of audio per request: Voxtral takes a few minutes.
+    # Up to 20 minutes of audio per request: Voxtral takes a minute or two.
     http = httpx.Client(timeout=900)
     return VoxtralDiarizer(http, api_key=settings.mistral_api_key.get_secret_value())
 

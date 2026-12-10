@@ -27,8 +27,12 @@ class ApifyClient:
         *,
         max_charge_usd: float,
         timeout_seconds: int,
+        start_attempts: int = 60,
+        start_retry_seconds: float = 60,
     ) -> None:
         self._http = http
+        self._start_attempts = start_attempts
+        self._start_retry_seconds = start_retry_seconds
         self._token = token
         self._max_charge_usd = max_charge_usd
         self._timeout_seconds = timeout_seconds
@@ -69,13 +73,21 @@ class ApifyClient:
             "maxTotalChargeUsd": self._max_charge_usd,
             "timeout": timeout_seconds,
         }
-        try:
-            run = self._http.post(
-                _START.format(actor=actor.replace("/", "~")), params=params, json=run_input
-            ).json()["data"]
-            return str(run["id"])
-        except (httpx.HTTPError, ValueError, KeyError) as error:
-            raise SourceUnavailableError(label, f"Apify {actor}: not started") from error
+        # Refused while the account runs as many actors as its plan allows (all 136 starts
+        # of 2026-12-09's backfill on a free account): wait for a slot, up to an hour.
+        for attempt in range(self._start_attempts):
+            try:
+                response = self._http.post(
+                    _START.format(actor=actor.replace("/", "~")), params=params, json=run_input
+                )
+                if response.status_code < 400:
+                    return str(response.json()["data"]["id"])
+                answer = response.text[:200]
+            except (httpx.HTTPError, ValueError, KeyError) as error:
+                answer = type(error).__name__
+            if attempt < self._start_attempts - 1:
+                time.sleep(self._start_retry_seconds)
+        raise SourceUnavailableError(label, f"Apify {actor}: not started ({answer})")
 
     def status(self, run_id: str) -> str | None:
         """READY, RUNNING, SUCCEEDED, FAILED, TIMED-OUT, ABORTED; None when unreadable."""

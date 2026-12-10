@@ -41,7 +41,7 @@ def _source(cid: str = "camille-exemple") -> Source:
     return next(s for s in media_sources(settings, people) if s.candidate_id == cid)
 
 
-def _video(vid: str, title: str, minutes: int = 25, day: str = "2026-10-20") -> dict[str, Any]:
+def _video(vid: str, title: str, minutes: int = 18, day: str = "2026-10-20") -> dict[str, Any]:
     return {
         "id": vid,
         "snippet": {
@@ -308,7 +308,7 @@ def test_without_a_diarizer_nothing_is_downloaded() -> None:
 
 def test_each_part_of_a_long_recording_keeps_its_own_voices(tmp_path: Path) -> None:
     cache = HearingCache(tmp_path / "hearings")
-    reader = _reader([_video("aaaaaaaaaaa", "Camille Exemple invitée", minutes=120)], cache=cache)
+    reader = _reader([_video("aaaaaaaaaaa", "Camille Exemple invitée", minutes=60)], cache=cache)
 
     (document,) = reader.fetch(_source(), since=None)
     hearing = cache.get("aaaaaaaaaaa")
@@ -321,7 +321,7 @@ def test_each_part_of_a_long_recording_keeps_its_own_voices(tmp_path: Path) -> N
 
 
 def test_a_long_recording_is_heard_in_parts() -> None:
-    assert len(parts(b"x" * 1000, 120 * 60)) == 3
+    assert len(parts(b"x" * 1000, 60 * 60)) == 3
     assert parts(b"x" * 10, 20 * 60) == [b"x" * 10]
 
 
@@ -430,7 +430,7 @@ def test_a_later_part_is_named_with_the_programmes_opening() -> None:
             return super().name(heading, turns, candidates)
 
     namer = _Seen()
-    _reader([_video("aaaaaaaaaaa", "Débat : Camille Exemple", minutes=100)], namer=namer).fetch(
+    _reader([_video("aaaaaaaaaaa", "Débat : Camille Exemple", minutes=40)], namer=namer).fetch(
         _source(), since=None
     )
 
@@ -500,3 +500,30 @@ def test_a_failed_audio_run_is_started_again(tmp_path: Path) -> None:
 def test_a_long_video_may_take_longer_at_apify() -> None:
     assert audio_wait_seconds(30 * 60) == 3000
     assert audio_wait_seconds(3 * 3600) == 9000
+
+
+def test_a_video_another_process_is_hearing_is_left_to_it(tmp_path: Path) -> None:
+    cache = HearingCache(tmp_path / "hearings")
+    assert cache.claim("aaaaaaaaaaa")
+    diarizer = _Diarizer()
+    video = [_video("aaaaaaaaaaa", "Camille Exemple invitée")]
+
+    assert _reader(video, diarizer=diarizer, cache=cache).fetch(_source(), since=None) == []
+    assert diarizer.calls == 0
+    cache.release("aaaaaaaaaaa")
+    assert len(_reader(video, diarizer=diarizer, cache=cache).fetch(_source(), since=None)) == 1
+
+
+def test_a_refused_apify_start_waits_for_a_slot() -> None:
+    answers = iter(
+        [
+            httpx.Response(402, json={"error": {"type": "actor-concurrent-runs-limit"}}),
+            httpx.Response(201, json={"data": {"id": "run9"}}),
+        ]
+    )
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: next(answers)))
+    apify = ApifyClient(
+        http, "secret", max_charge_usd=0.5, timeout_seconds=60, start_retry_seconds=0
+    )
+
+    assert apify.start("a/b", {}, label="x", timeout_seconds=60) == "run9"

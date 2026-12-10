@@ -31,25 +31,18 @@ read -r -a RUN_PREFIX <<<"${RUN-uv run --extra dev}"
 obs() {  # obs ARGS...: the observatoire CLI (bash 3.2 on macOS: no empty "${a[@]}" under -u)
     if ((${#RUN_PREFIX[@]})); then "${RUN_PREFIX[@]}" observatoire "$@"; else observatoire "$@"; fi
 }
-LOCK=data/.daily.lock
 LEGACY_DB_URL=https://raw.githubusercontent.com/ESSEC-METALAB/ia-presidentielle/daily/data/observatoire.db
 
 
-# One run at a time: two writers on one SQLite file corrupt it. mkdir is atomic, and
-# works on macOS, which has no flock. A lock is stale when its PID is gone or is no longer
-# a daily run (PIDs are reused); two runs finding the same stale lock race on the mkdir
-# that follows its removal, and the loser stops.
-if ! mkdir "$LOCK" 2>/dev/null; then
-    holder=$(cat "$LOCK/pid" 2>/dev/null || true)
-    if [[ -n "$holder" ]] && ps -p "$holder" -o command= 2>/dev/null | grep -q 'daily\.sh'; then
-        echo "$(date '+%F %T') une mise à jour tourne déjà (PID $holder) : abandon"
-        exit 0
-    fi
-    rm -rf "$LOCK"
-    mkdir "$LOCK" 2>/dev/null || { echo "une autre mise à jour vient de démarrer : abandon"; exit 0; }
+# One run at a time (scripts/lock.sh). A media backfill holds the lock while it puts a
+# batch on the site, some twenty minutes: wait for it rather than skip the day.
+# shellcheck source=scripts/lock.sh
+source scripts/lock.sh
+if ! take_lock 7200; then
+    echo "$(date '+%F %T') le verrou est pris depuis deux heures (PID $(cat "$LOCK/pid" 2>/dev/null)) : abandon"
+    exit 0
 fi
-echo $$ >"$LOCK/pid"
-trap 'rm -rf "$LOCK"' EXIT
+trap release_lock EXIT
 
 declare -a SUMMARY=()
 step() {  # step NAME COMMAND...: run, time and record one step without stopping the run

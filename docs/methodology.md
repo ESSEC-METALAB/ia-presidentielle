@@ -354,7 +354,7 @@ Une vidéo ne dit pas qui parle. Depuis le 9 décembre 2026, chaque vidéo reten
 1. son son est téléchargé par un outil d'Apify (YouTube bloque le serveur), 0,02 à
    0,04 dollar la vidéo ;
 2. Voxtral, le modèle de transcription de Mistral, la découpe en voix anonymes (environ
-   0,0035 dollar la minute, par morceaux de 50 minutes au plus) ;
+   0,0035 dollar la minute, par morceaux de 20 minutes au plus) ;
 3. Mistral lit ce que dit chaque voix, avec le titre et la description de la vidéo, et dit
    qui elle est : un candidat de la liste, un journaliste, une autre personne
    (consigne `name_voices.v1.md`). Une voix n'est celle d'un candidat que si le modèle en
@@ -362,7 +362,7 @@ Une vidéo ne dit pas qui parle. Depuis le 9 décembre 2026, chaque vidéo reten
    code retrouve dans la transcription ; un candidat donné à deux voix ne l'est à aucune.
    Seules ses phrases sont gardées, un paragraphe par tour de parole ; dans un débat,
    chaque candidat reçoit les siennes. Une vidéo où il dit moins de 150 mots est écartée.
-   Une émission longue est écoutée par morceaux de 50 minutes ; pour nommer les voix d'un
+   Une émission longue est écoutée par morceaux de 20 minutes ; pour nommer les voix d'un
    morceau, Mistral reçoit aussi le début de l'émission, où les invités sont présentés,
    et les candidats déjà reconnus.
 

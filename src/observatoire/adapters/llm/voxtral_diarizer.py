@@ -6,6 +6,7 @@ Voxtral can also name voices from reference clips; it is not used: measured on
 nobody when given one clip only. Naming is the voice namer's job, from what is said.
 """
 
+import threading
 import time
 
 import httpx
@@ -24,20 +25,24 @@ class VoxtralDiarizer:
         *,
         api_key: str,
         model: str = MODEL,
-        attempts: int = 3,
-        retry_seconds: float = 20,
+        attempts: int = 5,
+        retry_seconds: float = 30,
+        at_once: int = 3,
     ) -> None:
         self._http = http
         self._api_key = api_key
         self._model = model
         self._attempts = attempts
         self._retry_seconds = retry_seconds
+        # Many requests at once drew 502, 504 and 520 answers on 2026-12-09.
+        self._slots = threading.BoundedSemaphore(at_once)
 
     def diarize(self, audio: bytes, filename: str) -> list[VoiceTurn]:
         """Retried on a passing error (HTTP 504 on 2026-12-09): the audio is already paid for."""
         for attempt in range(1, self._attempts + 1):
             try:
-                return self._once(audio, filename)
+                with self._slots:
+                    return self._once(audio, filename)
             except SourceUnavailableError:
                 if attempt == self._attempts:
                     raise

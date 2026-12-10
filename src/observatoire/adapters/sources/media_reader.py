@@ -39,6 +39,7 @@ Redundancy is removed at three points:
 
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -75,7 +76,7 @@ _log = structlog.get_logger(__name__)
 
 AUDIO_ACTOR = "memo23/youtube-video-downloader"  # 0.02 to 0.04 USD a video, any length
 # Voxtral reads at most 60 minutes per request: a longer recording is heard in parts.
-PART_MINUTES = 50
+PART_MINUTES = 20
 # Fewer words than this from the candidate: not their interview.
 MIN_WORDS = 150
 # The candidate's words share this much of their eight-word sequences with a text of
@@ -110,6 +111,26 @@ class HearingCache:
             if self._dir and self._dir.exists()
             else set()
         )
+
+    def claim(self, vid: str) -> bool:
+        """True when this process may hear the video now: no other one is hearing it (the
+        daily run and a backfill may run together). A claim older than six hours is that
+        of a process that died."""
+        if self._dir is None:
+            return True
+        self._dir.mkdir(parents=True, exist_ok=True)
+        path = self._dir / f"{vid}.claim"
+        if path.exists() and time.time() - path.stat().st_mtime > 6 * 3600:
+            path.unlink(missing_ok=True)
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            return False
+        return True
+
+    def release(self, vid: str) -> None:
+        if self._dir is not None:
+            (self._dir / f"{vid}.claim").unlink(missing_ok=True)
 
     def put(self, vid: str, hearing: Hearing) -> None:
         if self._dir is None:
@@ -285,6 +306,9 @@ class MediaReader:
     def rank(self, video: Video) -> tuple[int, int]:
         return priority(video, self._keep, self._group)
 
+    def heard(self, vid: str) -> bool:
+        return vid in self._heard
+
     def hear(self, source: Source, video: Video) -> list[str] | None:
         """Hears one video now (or reads it from the cache): the candidates recognised in
         it, for sure; None when it could not be heard."""
@@ -336,6 +360,14 @@ class MediaReader:
                 if self._budget <= 0:
                     return None  # this run's hearings are spent: the next one goes on
                 self._budget -= 1
+        if not self._cache.claim(video.id):
+            return None  # another process is hearing it: the next run reads its result
+        try:
+            return self._heard_now(source, video)
+        finally:
+            self._cache.release(video.id)
+
+    def _heard_now(self, source: Source, video: Video) -> Hearing | None:
         try:
             audio = self._audio(source, video)
             turns: list[VoiceTurn] = []
@@ -405,7 +437,7 @@ class MediaReader:
         heading = f"Video title: {video.title}\nDescription: {video.description[:1200]}"
         if part:
             heading += (
-                f"\n\nThis is part {part + 1} of a long programme, heard in 50-minute parts; its"
+                f"\n\nThis is part {part + 1} of a long programme, heard in 20-minute parts; its"
                 " voice labels are new (speaker_1 here is not speaker_1 of part 1)."
                 f"\nCandidates recognised in earlier parts: {', '.join(earlier) or 'none'}."
                 f"\nOpening of the programme (part 1), where guests are introduced: {opening}"
