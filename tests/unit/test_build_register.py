@@ -292,11 +292,25 @@ def test_the_automatic_annotator_fills_what_the_verified_edition_does_not_cover(
 
     register = _build(store, [candidate()], [FEED], verified=("edition",))
 
-    assert sorted((e.annotator_version, e.verified) for e in register.entries) == [
-        ("daily", False),
-        ("edition", True),
-    ]
+    # Both passages are annotated, each by its own annotator; the quote they share is
+    # one statement, shown from the verified edition.
     assert register.annotators == ("edition", "daily")
+    assert [(e.annotator_version, e.verified) for e in register.entries] == [("edition", True)]
+
+
+def test_the_same_quote_posted_on_several_channels_is_one_statement() -> None:
+    store = InMemoryStore()
+    social = source("camille-exemple/social/x", kind="social", trust_level=TrustLevel.OWN_WORDS)
+    _annotated(store, document(TEXT))  # the party's feed
+    _annotated(
+        store,
+        document(f"{TEXT} Repost.", source_id=social.id, trust_level=TrustLevel.OWN_WORDS),
+    )
+
+    register = _build(store, [candidate()], [FEED, social])
+
+    (entry,) = register.entries
+    assert entry.source.id == social.id  # the candidate's own words before the party's
 
 
 def test_an_ai_passage_nobody_annotated_is_pending_for_its_candidate() -> None:

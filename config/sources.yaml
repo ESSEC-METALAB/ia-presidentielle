@@ -339,9 +339,9 @@ sources:
     trust_level: 2
     label: Lutte ouvrière — fil RSS
     max_items: 15
+    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   # --- Nicolas Dupont-Aignan ----------------------------------------------------------
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
   - id: nicolas-dupont-aignan/rss/debout-la-france
     candidate_id: nicolas-dupont-aignan
     kind: rss
@@ -349,9 +349,9 @@ sources:
     trust_level: 2
     label: Debout la France — fil RSS
     max_items: 15
+    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   # --- Raphaël Glucksmann -------------------------------------------------------------
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
   - id: raphael-glucksmann/rss/place-publique
     candidate_id: raphael-glucksmann
     kind: rss

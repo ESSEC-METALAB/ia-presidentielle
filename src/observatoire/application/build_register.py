@@ -166,16 +166,20 @@ def _entries(
         for pid, annotation in chosen.items()
         for statement in annotation.annotations
     ]
-    return tuple(sorted(_media_repeats_out(_one_per_quote(entries)), key=lambda e: e.annotation.id))
+    return tuple(sorted(_repeats_out(_one_per_quote(entries)), key=lambda e: e.annotation.id))
 
 
 def _framed(
     entries: tuple[RegisterEntry, ...], framings: Sequence[StatementFraming]
 ) -> tuple[RegisterEntry, ...]:
-    """Each statement with its most recent framing, if it has one."""
-    latest: dict[str, StatementFraming] = {}
-    for framing in sorted(framings, key=lambda f: f.framed_at):
-        latest[framing.key] = framing
+    """Each statement with its framing from the current framer, if it has one.
+
+    Current: the version of the most recent framing. After a prompt or model change,
+    statements not framed again yet show no framing rather than one from the old grid,
+    so two grids are never mixed on one page."""
+    ordered = sorted(framings, key=lambda f: f.framed_at)
+    current = ordered[-1].framer_version if ordered else None
+    latest = {f.key: f for f in ordered if f.framer_version == current}
     return tuple(
         entry.model_copy(update={"framing": found.framing})
         if (found := latest.get(framing_key(entry.annotation.segment_id, entry.annotation.quote)))
@@ -187,10 +191,12 @@ def _framed(
 def _scored(
     entries: tuple[RegisterEntry, ...], scores: Sequence[StatementScore]
 ) -> tuple[RegisterEntry, ...]:
-    """Each statement with its most recent scores, if it has any."""
-    latest: dict[str, StatementScore] = {}
-    for score in sorted(scores, key=lambda s: s.scored_at):
-        latest[score.key] = score
+    """Each statement with its scores from the current scorer, if it has any (current:
+    the version of the most recent score; see `_framed`). Averages over a mix of two
+    grids would compare numbers that do not mean the same thing."""
+    ordered = sorted(scores, key=lambda s: s.scored_at)
+    current = ordered[-1].scorer_version if ordered else None
+    latest = {s.key: s for s in ordered if s.scorer_version == current}
     return tuple(
         entry.model_copy(update={"scores": found.scores})
         if (found := latest.get(framing_key(entry.annotation.segment_id, entry.annotation.quote)))
@@ -220,18 +226,33 @@ def _one_per_quote(entries: Sequence[RegisterEntry]) -> list[RegisterEntry]:
     return list(kept.values())
 
 
-def _media_repeats_out(entries: Sequence[RegisterEntry]) -> list[RegisterEntry]:
-    """A quote from a media channel already shown from another source, the candidate's
-    own above all, is not shown again: the same speech or interview, broadcast twice."""
-    seen = {_said(e) for e in entries if e.source.kind != "media"}
-    out: list[RegisterEntry] = []
-    for entry in sorted(entries, key=lambda e: (e.source.kind == "media", _preferred(e))):
-        if entry.source.kind == "media":
-            if _said(entry) in seen:
-                continue
-            seen.add(_said(entry))
-        out.append(entry)
-    return out
+def _repeats_out(entries: Sequence[RegisterEntry]) -> list[RegisterEntry]:
+    """One statement per person and quote, whatever the channel.
+
+    The same sentence posted on X, Instagram, Facebook and LinkedIn, or a speech on the
+    blog and again on a media channel, is one statement. Counted once per copy, it
+    weighed several times in every count and average, and its copies could be filed
+    under different axes. The copy kept: a cross-verified one, then any copy before a
+    media channel's (a machine transcript of a broadcast), the candidate's own words
+    before the party's, the earliest published (the original), then the archived and
+    most recently fetched."""
+    kept: dict[tuple[str, str], RegisterEntry] = {}
+    for entry in sorted(entries, key=_original_first):
+        kept.setdefault(_said(entry), entry)
+    return list(kept.values())
+
+
+def _original_first(entry: RegisterEntry) -> tuple[bool, bool, int, date, bool, str]:
+    archived, fetched = _preferred(entry)
+    return (
+        not entry.verified,
+        entry.source.kind == "media",
+        int(entry.document.trust_level),
+        entry.document.published_on or date.max,
+        not archived,
+        # Most recently fetched first: the inverted ISO string sorts it ahead.
+        "".join(chr(0x10FFFF - ord(c)) for c in fetched),
+    )
 
 
 def _said(entry: RegisterEntry) -> tuple[str, str]:
