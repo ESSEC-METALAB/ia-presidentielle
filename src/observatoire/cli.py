@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -66,6 +67,7 @@ from observatoire.adapters.web.refresh_job import RefreshJob
 from observatoire.adapters.web.server import serve
 from observatoire.application.annotate_documents import AnnotateDocuments
 from observatoire.application.build_register import BuildRegister
+from observatoire.application.check_consistency import CheckConsistency
 from observatoire.application.collect_daily import CollectDaily
 from observatoire.application.frame_statements import FrameStatements, FramingReport
 from observatoire.application.inspect_corpus import InspectCorpus
@@ -99,6 +101,7 @@ from observatoire.domain.ports import (
     SpeechCheck,
     VoiceNamer,
 )
+from observatoire.domain.register import Register
 from observatoire.domain.roster import Confidence
 from observatoire.domain.watch import needs_review
 from observatoire.observability.logging import configure_logging
@@ -209,6 +212,14 @@ def _parser() -> argparse.ArgumentParser:
     score.add_argument("--limit", type=int, help="nombre maximal de déclarations envoyées")
     score.add_argument("--workers", type=int, default=24, help="appels au modèle en parallèle")
     score.set_defaults(handler=_score)
+    consistency = commands.add_parser(
+        "consistency",
+        help="renote un échantillon de déclarations publiées et compare, sans rien enregistrer",
+    )
+    consistency.add_argument("--sample", type=int, default=200, help="déclarations renotées")
+    consistency.add_argument("--seed", type=int, default=2027, help="tirage reproductible")
+    consistency.add_argument("--workers", type=int, default=8, help="appels au modèle en parallèle")
+    consistency.set_defaults(handler=_consistency)
     register = commands.add_parser("register", help="construit le site du registre public")
     register.add_argument("--out", type=Path, default=Path("data/site"))
     register.add_argument("--template", type=Path, default=Path("web/registre"))
@@ -490,6 +501,30 @@ def _frame(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
 
 
 def _score(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    return _with_scorer(args, settings, registry, step="score", then=_score_all)
+
+
+def _consistency(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    return _with_scorer(args, settings, registry, step="consistency", then=_check_consistency)
+
+
+@dataclass(frozen=True)
+class _Scoring:
+    registry: Registry
+    register: Register
+    scorer: LLMScorer
+    repository: SqliteRepository
+
+
+def _with_scorer(
+    args: argparse.Namespace,
+    settings: Settings,
+    registry: Registry,
+    *,
+    step: str,
+    then: Callable[[argparse.Namespace, _Scoring], int],
+) -> int:
+    """The published register and the configured scorer, for `score` and `consistency`."""
     if settings.llm_provider != "mistral" or not settings.mistral_model:
         print("Notation : LLM_PROVIDER=mistral et MISTRAL_MODEL requis (.env)", file=sys.stderr)
         return 2
@@ -522,17 +557,26 @@ def _score(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
         client = MistralClient(
             http, api_key=settings.mistral_api_key.get_secret_value(), model=settings.mistral_model
         )
-        scales = registry.scoring.scales
-        scorer = LLMScorer(UsageRecordingClient(client, usage, clock, "score"), scales)
-        report = ScoreStatements(
-            scorer, repository, clock, scales=[s.id for s in scales], workers=args.workers
-        ).run(
-            register.entries,
-            {c.id: c.name for c in registry.candidates},
-            {d.id: d.label_en for d in registry.taxonomy.dimensions},
-            limit=args.limit,
+        scorer = LLMScorer(
+            UsageRecordingClient(client, usage, clock, step), registry.scoring.scales
         )
-        usage.flush(repository)
+        try:
+            return then(args, _Scoring(registry, register, scorer, repository))
+        finally:
+            usage.flush(repository)
+
+
+def _score_all(args: argparse.Namespace, run: _Scoring) -> int:
+    registry, register, scorer = run.registry, run.register, run.scorer
+    scales = registry.scoring.scales
+    report = ScoreStatements(
+        scorer, run.repository, SystemClock(), scales=[s.id for s in scales], workers=args.workers
+    ).run(
+        register.entries,
+        {c.id: c.name for c in registry.candidates},
+        {d.id: d.label_en for d in registry.taxonomy.dimensions},
+        limit=args.limit,
+    )
     print(f"Notation {report.scorer_version}")
     print(
         f"  {report.statements} déclaration(s), {report.already_scored} déjà notée(s),"
@@ -541,6 +585,31 @@ def _score(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
     )
     for scale, count in sorted(report.kept.items()):
         print(f"    {scale:14} {count} score(s) gardé(s), {report.dropped.get(scale, 0)} écarté(s)")
+    return 0
+
+
+def _check_consistency(args: argparse.Namespace, run: _Scoring) -> int:
+    """Nothing is saved but the usage: the published scores stay as they are."""
+    registry, register, scorer = run.registry, run.register, run.scorer
+    report = CheckConsistency(
+        scorer, SystemClock(), scales=[s.id for s in registry.scoring.scales], workers=args.workers
+    ).run(
+        register.entries,
+        {c.id: c.name for c in registry.candidates},
+        {d.id: d.label_en for d in registry.taxonomy.dimensions},
+        sample=args.sample,
+        seed=args.seed,
+    )
+    print(f"Constance de la notation {report.scorer_version}")
+    print(f"  {report.sampled} déclaration(s) renotée(s), {report.failed} sans réponse")
+    head = f"{'échelle':14} {'comparées':>9} {'identiques':>10} {'±1 point':>9}"
+    print(f"    {head} {'écart moyen':>12}")
+    for scale, found in report.scales.items():
+        print(
+            f"    {scale:14} {found.compared:>9} {found.exact_share:>10.0%}"
+            f" {found.within_one_share:>9.0%} {found.mean_gap:>12.2f}"
+            + (f"   ({found.only_once} notée(s) une seule fois)" if found.only_once else "")
+        )
     return 0
 
 
