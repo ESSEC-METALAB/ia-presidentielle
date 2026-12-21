@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from observatoire.domain.annotation import Dimension
 from observatoire.domain.errors import ConfigurationError
 from observatoire.domain.models import Candidate, Source, TrustLevel
+from observatoire.domain.positions import PositionRules
 from observatoire.domain.scoring import ScoreScale
 from observatoire.domain.watch import WatchedTopic
 from observatoire.services.ai_relevance import RelevanceSettings
@@ -174,9 +175,20 @@ class ScoringSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    aggregation: Literal["mean"] = "mean"
+    # document_mean: the mean of each document's mean (domain/positions.py).
+    aggregation: Literal["document_mean"] = "document_mean"
     min_statements: int = Field(default=3, ge=1)
+    min_documents: int = Field(default=2, ge=1)
+    min_topics: int = Field(default=2, ge=1)
     scales: tuple[ScoreScale, ...] = ()
+
+    @property
+    def rules(self) -> PositionRules:
+        return PositionRules(
+            min_statements=self.min_statements,
+            min_documents=self.min_documents,
+            min_topics=self.min_topics,
+        )
 
 
 class TaxonomySettings(BaseModel):

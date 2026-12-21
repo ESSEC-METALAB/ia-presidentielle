@@ -23,7 +23,23 @@ antérieurs au 1er juillet et n'entrent pas ; 88 documents restent après dédou
 
 ### Candidats
 
-**Qui est affiché (depuis le 6 novembre 2026).** Après la démonstration du 5 novembre,
+**Qui est affiché (depuis le 21 décembre 2026).** Les treize personnes *actuellement
+candidates* (déclarées ou désignées, sans retrait) qui ont le meilleur score au premier
+tour dans un sondage dont le terrain s'achève le 1er juillet 2026 ou après, parmi celles
+testées dans au moins cinq de ces sondages (MieuxVoter, dernier ajout de données le
+18 décembre). Le code refuse d'afficher une personne qui ne se présente pas
+(`Candidate.on_register`), et ne collecte plus ses sources ; ses textes restent stockés.
+Statuts relus le 21 décembre dans les propres mots des personnes ou la presse (LCP, AFP),
+sources dans `config/candidates.yaml`. Classement : Le Pen 40, Philippe 24, Lisnard 23,
+Mélenchon 22, Glucksmann 18, Retailleau 17,5, Attal 17, Zemmour 6, Riner 5, Roussel 4,5,
+Villepin 4,3, Dupont-Aignan 4, Polony 2,5 ; puis Arthaud 2. Sortis : Faure (battu à la
+primaire), Ruffin (retrait le 21 novembre), Tondelier (retrait le 13 décembre, ralliée à
+J.-L. Mélenchon), Hollande (non déclaré, décision annoncée fin janvier). Entrés :
+Dupont-Aignan, Riner, Villepin, Polony ; les trois derniers sans source suivie hors chaînes
+médias, à compléter. Le suivi quotidien des candidatures (`observatoire roster`) garde
+l'historique de chaque source et signale tout écart.
+
+**Règle précédente (6 novembre 2026).** Après la démonstration du 5 novembre,
 le registre affiche treize personnes : celles qui ont le meilleur score au premier tour
 dans un sondage dont le terrain s'achève le 1er juillet 2026 ou après, parmi celles
 testées dans au moins cinq de ces sondages. La liste ne dépend donc plus de la
@@ -151,7 +167,7 @@ pourquoi une déclaration a reçu sa note, avec la raison en une phrase que le m
 donner. Garde-fou : le modèle cite les mots de la citation sur lesquels la note repose,
 le code les retrouve, sinon la note est écartée (`dropped`). Le site montre la note et
 sa raison sur chaque déclaration, et la moyenne par candidat et par axe dans le
-baromètre (`aggregation: mean`), hachurée sous trois déclarations (`min_statements`).
+baromètre (`aggregation`, voir « Moyennes avec garde-fous » ci-dessous).
 Une note décrit une position, jamais la qualité d'un candidat. Grille écrite la veille de
 la revue du CTO, à valider ; changer la grille change la consigne, donc la version du
 noteur : tout est noté de nouveau. C'est le score qu'excluait la question ouverte 1
@@ -171,6 +187,25 @@ positions bougent de moins de 0,6 point, aucun candidat ne change de côté. L'a
 « Concrétude » reste la moyenne des déclarations : son ACP n'expliquait que 27 % de la
 variance et donnait un poids nul à l'emploi et à l'énergie, des poids trop fragiles pour
 être publiés. Calcul fait par le site, à l'affichage, sur les notes publiées.
+
+**Moyennes avec garde-fous, calculées en Python (21 décembre 2026).** Remplace la
+pondération par ACP ci-dessus et la moyenne simple. Constat de l'audit du 21 décembre sur
+les données publiées le 20 : (1) l'ACP sur 13 lignes donnait un poids de 0,007 à la
+formation et de 0 à la sécurité des modèles (trois valeurs réelles, dix comblées par la
+moyenne), déplaçait des positions jusqu'à 0,6 point et faisait bouger tout le monde quand
+un seul candidat changeait ; la phrase « un thème sur lequel tous s'accordent pèse peu »
+ne décrivait pas le calcul ; (2) 34 cases candidat × thème sur 94 reposaient sur moins de
+trois déclarations et entraient quand même dans les verdicts et les écarts du comparateur ;
+(3) un seul PDF fournissait 342 des 442 déclarations de B. Retailleau ; (4) 94 déclarations
+cadrées « ni l'un ni l'autre » avaient une note de menace ou d'opportunité de 4 ou plus.
+Règles désormais (`domain/positions.py`, `config/scoring.yaml`, chiffres livrés dans
+`data.js`, le site ne calcule plus aucune moyenne) : moyenne des moyennes par document ;
+au moins 3 déclarations tirées d'au moins 2 documents, sinon « données insuffisantes »,
+sans chiffre, hors de toute comparaison ; plusieurs thèmes à poids égaux, au moins 2
+thèmes suffisants ; propos rapportés (citation qui nomme le candidat) affichés, non notés ;
+menace et opportunité retenues seulement si elles concordent avec le cadrage ; une seule
+version de la grille à la fois ; une citation publiée sur plusieurs réseaux compte une
+fois. Taille des points du nuage fixe : elle suivait le volume collecté.
 
 **Notes Menace et Opportunité (16 novembre 2026).** À la demande du CTO, deux échelles
 de plus : `threat` (à quel point la citation présente l'IA comme un danger, 1 = pas du

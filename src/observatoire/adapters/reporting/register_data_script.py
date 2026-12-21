@@ -13,6 +13,12 @@ from urllib.parse import urlsplit
 
 from observatoire.domain.annotation import Dimension
 from observatoire.domain.models import Source
+from observatoire.domain.positions import (
+    CandidatePositions,
+    PositionRules,
+    ScoredStatement,
+    positions,
+)
 from observatoire.domain.register import Register, RegisterCandidate, RegisterEntry
 from observatoire.domain.roster import CandidacyState, Confidence, StoredObservation
 from observatoire.domain.scoring import ScoreScale
@@ -182,6 +188,40 @@ def _scale(scale: ScoreScale) -> dict[str, object]:
     }
 
 
+def _statement(entry: RegisterEntry) -> ScoredStatement:
+    return ScoredStatement(
+        candidate_id=entry.document.candidate_id,
+        axis=entry.annotation.dimension,
+        document=entry.document.url,
+        quote=entry.annotation.quote,
+        scores={s.scale: s.score for s in entry.scores},
+        framing=entry.framing.value if entry.framing else None,
+    )
+
+
+def _positions(found: CandidatePositions) -> dict[str, object]:
+    """What the site draws, already computed: it averages nothing itself."""
+    return {
+        "axes": {
+            axis: {scale: average.as_json() for scale, average in cells.items()}
+            for axis, cells in found.by_axis.items()
+        },
+        "overall": {scale: average.as_json() for scale, average in found.overall.items()},
+        "framing": {scale: average.as_json() for scale, average in found.framing.items()},
+        "reported": found.reported,
+        "setAside": found.set_aside,
+    }
+
+
+def _rules(rules: PositionRules) -> dict[str, object]:
+    return {
+        "aggregation": "document_mean",
+        "minStatements": rules.min_statements,
+        "minDocuments": rules.min_documents,
+        "minTopics": rules.min_topics,
+    }
+
+
 class RegisterDataScript:
     def __init__(
         self,
@@ -189,12 +229,14 @@ class RegisterDataScript:
         min_statements: int = 3,
         *,
         candidacies: Sequence[CandidacyState] = (),
+        rules: PositionRules | None = None,
     ) -> None:
         """`scales`: config/scoring.yaml; below `min_statements`, an average is marked thin.
         `candidacies`: each person's status over time (application/track_roster.py)."""
         self._scales = tuple(scales)
         self._min_statements = min_statements
         self._candidacies = {state.candidate_id: state for state in candidacies}
+        self._rules = rules or PositionRules(min_statements=min_statements)
 
     def render(self, register: Register) -> str:
         statements = Counter(entry.source.id for entry in register.entries)
@@ -207,6 +249,18 @@ class RegisterDataScript:
             "axes": [_axis(d) for d in register.dimensions],
             "scales": [_scale(s) for s in self._scales],
             "minStatements": self._min_statements,
+            "rules": _rules(self._rules),
+            "positions": {
+                cid: _positions(found)
+                for cid, found in positions(
+                    [_statement(e) for e in register.entries],
+                    {
+                        c.candidate.id: (c.candidate.name, *c.candidate.aliases)
+                        for c in register.candidates
+                    },
+                    self._rules,
+                ).items()
+            },
             "candidates": [
                 _candidate(c, register, statements, self._candidacies.get(c.candidate.id))
                 for c in register.candidates

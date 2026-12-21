@@ -8,10 +8,21 @@
 # quote it rests on; code checks that those words are in the quote, or the score is
 # dropped. A scale that does not apply to a statement is left empty (null), never guessed.
 #
-# The site averages scores per candidate and axis (`aggregation`), and shows how many
-# statements each average rests on; below `min_statements`, the cell is marked as thin.
-aggregation: mean
+# How the site averages (domain/positions.py, computed once in Python, shipped in data.js;
+# decided on 2026-12-21, replacing the PCA weighting computed in the browser):
+# - document_mean: per candidate and topic, the mean of each document's mean, so that one
+#   long programme weighs as one document, not as its 300 statements;
+# - an average is published only with at least `min_statements` statements from at least
+#   `min_documents` documents; below that the site says « données insuffisantes », shows
+#   no number, and the cell enters no verdict, gap or ranking;
+# - over several topics: equal weight per topic with enough evidence, at least
+#   `min_topics` of them; no weight learnt from the data;
+# - reported speech (a quote naming the candidate) is shown, never scored;
+# - threat and opportunity count only where they agree with the statement's framing.
+aggregation: document_mean
 min_statements: 3
+min_documents: 2
+min_topics: 2
 
 scales:
   - id: orientation

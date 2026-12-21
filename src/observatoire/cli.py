@@ -282,7 +282,10 @@ def _add_annotate(commands: "argparse._SubParsersAction[argparse.ArgumentParser]
 
 
 def _collect(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
-    sources = _selected(registry.sources, args.source_ids)
+    # Only the people the register shows: someone who withdrew or never declared is no
+    # longer read (their stored texts stay). config/candidates.yaml brings them back.
+    shown = {c.id for c in registry.candidates if c.on_register}
+    sources = _selected([s for s in registry.sources if s.candidate_id in shown], args.source_ids)
     if sources is None:
         print(f"Source inconnue ou désactivée parmi : {args.source_ids}", file=sys.stderr)
         return 2
@@ -603,7 +606,10 @@ def _register(args: argparse.Namespace, settings: Settings, registry: Registry) 
         )
         roster = resolve_all(repository, registry.candidates, alert_from=_alert_from(registry))
     script = RegisterDataScript(
-        registry.scoring.scales, registry.scoring.min_statements, candidacies=roster.states
+        registry.scoring.scales,
+        registry.scoring.min_statements,
+        candidacies=roster.states,
+        rules=registry.scoring.rules,
     )
     page = write_site(args.template, args.out, script.render(register))
     tracked = sum(1 for c in register.candidates if c.monitored)

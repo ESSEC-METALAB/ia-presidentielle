@@ -486,6 +486,7 @@ body.cmp-dragging,body.cmp-dragging *{cursor:grabbing!important;user-select:none
             </div>
             <p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#5F646E">{{ t.scHelp }}</p>
             <sc-if value="{{ scHasAbsent }}" hint-placeholder-val="{{ false }}"><p style="margin:6px 0 0;font-size:13px;color:#3A3E46">{{ scAbsentLine }}</p></sc-if>
+            <sc-if value="{{ scHasThin }}" hint-placeholder-val="{{ false }}"><p style="margin:6px 0 0;font-size:13px;color:#3A3E46">{{ scThinLine }}</p></sc-if>
           </section>
           <section data-reveal aria-labelledby="ln-title" style="margin:0 0 72px">
             <h2 id="ln-title" style="margin:0 0 10px;font-weight:500;font-size:clamp(24px,2.2vw,32px);letter-spacing:-.02em">{{ t.lnTitle }}</h2>
@@ -502,6 +503,7 @@ body.cmp-dragging,body.cmp-dragging *{cursor:grabbing!important;user-select:none
                 <div style="display:flex;align-items:center;gap:8px;padding:0 10px 0 8px;border-top:1px solid #D8D5CE;border-left:4px solid {{ lr.ink }};min-height:72px;background:{{ lr.tint }}"><i class="msi" aria-hidden="true" style="font-size:18px;color:{{ lr.ink }}">{{ lr.icon }}</i><span lang="{{ lang }}" style="font-size:14px;font-weight:500;line-height:1.2;hyphens:auto">{{ lr.label }}</span></div>
                 <div style="position:relative;border-top:1px solid #D8D5CE;min-height:72px;background:linear-gradient(#C9C7C0,#C9C7C0) 50% 0/1px 100% no-repeat">
                   <sc-if value="{{ lr.isEmpty }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:22px;top:50%;transform:translateY(-50%);font-size:13px;font-style:italic;font-family:Spectral,Georgia,serif;color:#8A8F99">{{ t.lnEmpty }}</span></sc-if>
+                  <sc-if value="{{ lr.hasThin }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:22px;bottom:4px;font-size:11px;font-style:italic;color:#5F646E;white-space:nowrap">{{ lr.thinLine }}</span></sc-if>
                   <div style="position:absolute;inset:0 22px">
                     <sc-for list="{{ lr.dots }}" as="ld" hint-placeholder-count="6">
                       <a class="ln-dot" href="{{ ld.href }}" tabindex="{{ ld.tab }}" title="{{ ld.title }}" aria-label="{{ ld.title }}" style="position:absolute;left:{{ ld.left }};top:{{ ld.top }};z-index:{{ ld.z }};width:{{ ld.size }};height:{{ ld.size }};transform:translate(-50%,-50%) scale({{ ld.scale }});pointer-events:{{ ld.events }};border-radius:50%;overflow:hidden;box-sizing:border-box;border:2px {{ ld.ring }} {{ ld.ringColor }};background:#0B0C0F {{ ld.photoCss }} center/cover;opacity:{{ ld.opacity }};display:grid;place-items:center;color:#F3F1EC;font-family:'JetBrains Mono',monospace;font-size:10px;text-decoration:none" style-hover="z-index:40" style-focus="outline:2px solid #1B33B4;outline-offset:2px"><sc-if value="{{ ld.noPhoto }}" hint-placeholder-val="{{ true }}"><span>{{ ld.initials }}</span></sc-if></a>
@@ -633,6 +635,7 @@ body.cmp-dragging,body.cmp-dragging *{cursor:grabbing!important;user-select:none
                         <sc-for list="{{ br.segs }}" as="sg" hint-placeholder-count="1"><span class="cmp-bar {{ sg.grow }}" style="position:absolute;top:0;bottom:0;left:{{ sg.left }};width:{{ sg.width }};background:{{ sg.bg }};border-radius:2px;animation-delay:{{ cr.delay }};transition:left .5s cubic-bezier(.2,.7,.2,1),width .5s cubic-bezier(.2,.7,.2,1)"></span></sc-for>
                         <sc-for list="{{ br.labels }}" as="lb" hint-placeholder-count="1"><span style="position:absolute;top:50%;transform:translateY(-50%);left:{{ lb.left }};right:{{ lb.right }};font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:{{ lb.color }};white-space:nowrap">{{ lb.text }}</span></sc-for>
                         <sc-if value="{{ br.none }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:50%;top:50%;transform:translate(8px,-50%);font-size:11px;font-style:italic;color:#8A8F99;white-space:nowrap">{{ t.cmpNoScore }}</span></sc-if>
+                        <sc-if value="{{ br.insufficient }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:50%;top:50%;transform:translate(8px,-50%);font-size:11px;font-style:italic;color:#5F646E;white-space:nowrap">{{ t.cmpInsufficient }}</span></sc-if>
                       </div>
                     </div>
                   </sc-for>
@@ -810,23 +813,23 @@ const I18N = {
     alertUnverified: "non vérifié", alertOn: " le ",
     hnColon: " : ", hnTitle: "Comment on note, de 1 à 5", hnLead: "Chaque déclaration reçoit une note qui dit si le candidat veut plutôt encadrer l'IA ou plutôt l'accélérer.",
     hnLow: "Encadrer", hnLowEx: "« Interdire la reconnaissance faciale »", hnMid: "Équilibré", hnMidEx: "« Développer l'IA, avec des garde-fous »", hnHigh: "Accélérer", hnHighEx: "« Investir massivement dans l'IA »",
-    hnSteps: [{ n: "1", h: "Une IA lit la déclaration", p: "Le modèle Mistral donne une note de 1 à 5 et explique pourquoi en une phrase." }, { n: "2", h: "La note doit s'appuyer sur la citation", p: "Le modèle cite les mots sur lesquels il se fonde ; un programme vérifie qu'ils figurent bien dans la déclaration, sinon la note est écartée." }, { n: "3", h: "On fait la moyenne", p: "La position d'un candidat sur un thème est la moyenne de ses notes. Sur plusieurs thèmes, on combine ses moyennes thème par thème, pondérées par une analyse en composantes principales : le thème dont il parle le plus ne domine plus. Avec moins de 3 déclarations, la position est fragile : elle apparaît en pointillés." }],
+    hnSteps: [{ n: "1", h: "Une IA lit la déclaration", p: "Le modèle Mistral donne une note de 1 à 5 et explique pourquoi en une phrase." }, { n: "2", h: "La note doit s'appuyer sur la citation", p: "Le modèle cite les mots sur lesquels il se fonde ; un programme vérifie qu'ils figurent bien dans la déclaration, sinon la note est écartée." }, { n: "3", h: "On fait la moyenne, avec des garde-fous", p: "Sur un thème, la position d'un candidat est la moyenne de ses documents : chaque discours, programme ou entretien compte pour un, quelle que soit sa longueur. Il faut au moins 3 déclarations tirées d'au moins 2 documents ; en dessous, aucune note n'est affichée (« données insuffisantes ») et le thème n'entre dans aucune comparaison. Sur plusieurs thèmes, chaque thème assez documenté pèse autant, s'il y en a au moins 2. Une citation qui parle du candidat à la troisième personne est affichée, jamais notée." }],
     hnNote: "Les notes Menace et Opportunité, dans le comparateur, se lisent de la même façon : de 1 (pas du tout) à 5 (fortement). Notes automatiques, non relues par un humain ; chaque déclaration affiche sa note et sa raison.",
     scTitle: "Où se situent les candidats sur l'IA", scLead: "À droite : le candidat veut développer l'IA. En haut : il propose des mesures précises. Choisissez un ou plusieurs thèmes ; survolez une photo pour en savoir plus.", scThemes: "Thèmes", scAll: "Tous les thèmes",
     scYHigh: "Mesures précises", scYLow: "Discours généraux",
-    scTooFew: "Trop peu de déclarations notées sur ce thème pour comparer les candidats.", scSee: "Voir ses déclarations", scHelp: "Notes attribuées automatiquement par une IA, non relues. Pointillés : moins de 3 déclarations.", scAbsent: "Ne s'expriment pas sur ce thème dans nos sources :",
+    scTooFew: "Trop peu de déclarations notées sur ce thème pour comparer les candidats.", scSee: "Voir ses déclarations", scHelp: "Notes attribuées automatiquement par une IA, non relues. Un candidat n'est placé que s'il a assez de déclarations : au moins 3, tirées d'au moins 2 documents, sur au moins 2 thèmes.", scAbsent: "Ne s'expriment pas sur ce thème dans nos sources :", scThin: "Données insuffisantes pour les placer :",
     scX: ["Encadrer", "Plutôt encadrer", "Équilibré", "Plutôt accélérer", "Accélérer"], scY: ["Très général", "Plutôt général", "Assez précis", "Précis", "Très précis"], scCount1: "déclaration notée", scCountN: "déclarations notées", scTopics: "Parle surtout de", scOpp: "opportunité(s)", scThreat: "menace(s)",
     compare: "Comparateur", cmpLead: "Choisissez de deux à cinq candidats : glissez-les dans les cases, ou cliquez sur eux (sur téléphone : touchez-les). On compare leurs positions sur l'IA, thème par thème, de « Encadrer » à « Accélérer », avec leurs déclarations côte à côte.", cmpClear: "Retirer", cmpDropHere: "Lâchez ici", cmpPickMin: "Choisissez au moins deux candidats", cmpPickMore: "Vous pouvez en ajouter encore {n}", cmpPickFull: "Cinq candidats au plus : retirez-en un pour en ajouter un autre", cmpHint1: "Glissez un candidat ici", cmpHint2: "Puis un deuxième", cmpHintMore: "Facultatif",
     cmpProximity: "Proximité sur l'IA", cmpByTheme: "Par thème", cmpQuotes: "Ce qu'ils disent", cmpNoQuote: "aucune déclaration notée", cmpNoScore: "pas de déclaration", cmpBothEnc: "Tous deux pour encadrer", cmpBothAcc: "Tous deux pour accélérer", cmpBothMid: "Tous deux au milieu", cmpLeanEnc: "pour encadrer", cmpLeanAcc: "pour accélérer", cmpLeanMid: "au milieu",
     cmpExplain: "« Proches » : leurs notes moyennes diffèrent de moins de 0,75 point sur 5, qu'ils penchent tous deux vers encadrer ou vers accélérer. Cela ne veut pas dire qu'ils proposent les mêmes mesures.", cmpMore: "Voir ses {n} déclarations",
-    cmpClose: "Positions proches", cmpSome: "Assez différentes", cmpFar: "Opposées", cmpOnlyOne: "{name} seul·e s'exprime", cmpNone: "Personne",
+    cmpClose: "Positions proches", cmpSome: "Assez différentes", cmpFar: "Opposées", cmpOnlyOne: "Seul·e {name} a assez de déclarations", cmpNone: "Personne",
     cmpHeadClose: "Plutôt proches", cmpHeadMixed: "Proches sur certains thèmes, opposés sur d'autres", cmpHeadFar: "Plutôt opposés", cmpHeadNone: "Pas de thème en commun",
     cmpSummary: "Sur les {n} thèmes où {a} et {b} se sont exprimés tous les deux : positions proches sur {close}, assez différentes sur {some}, opposées sur {far}.", cmpSummaryNone: "{a} et {b} ne se sont jamais exprimés sur le même thème dans nos sources.",
     cmpAnd: "et", cmpClosest: "Les plus proches : {pair}", cmpFarthest: "Les plus éloignés : {pair}.", cmpExplainMany: "Proximité : l'écart moyen entre leurs notes, sur les thèmes où les deux se sont exprimés. Cela ne veut pas dire qu'ils proposent les mêmes mesures.",
     cmpAllEnc: "Tous pour encadrer", cmpAllAcc: "Tous pour accélérer", cmpAllMid: "Tous au milieu", cmpGroupEnc: "Encadrer", cmpGroupMid: "Milieu", cmpGroupAcc: "Accélérer",
-    cmpNote: "Chaque barre donne la note moyenne du candidat sur le thème, de 1 (encadrer) à 5 (accélérer) : plus elle est longue, plus il veut accélérer. À 5 chacun, les deux barres se rejoignent au milieu. Menace et opportunité : à quel point leurs déclarations présentent l'IA comme un danger, ou comme une chance, de 1 (pas du tout) à 5 (fortement). Notes attribuées automatiquement par une IA, non relues. Barre plus pâle : moins de 3 déclarations, note fragile. Écart de moins de 0,75 point : proches ; plus de 1,75 : opposées.",
-    cmpNeg: "Contre · Encadrer", cmpPos: "Pour · Accélérer", cmpMoreThreat: "{name} y voit plus un danger", cmpMoreOpp: "{name} y voit plus une chance", cmpFrameClose: "Niveaux proches", cmpThin: "Barre pâle : moins de 3 déclarations, note fragile.",
-    lnTitle: "Thème par thème : encadrer ou accélérer l'IA ?", lnLead: "Chaque ligne est un thème. Plus une photo est à droite, plus le candidat veut développer l'IA sur ce thème ; plus elle est à gauche, plus il veut l'encadrer. Choisissez un ou plusieurs candidats pour ne garder qu'eux.", lnFollow: "Suivre un candidat", lnAll: "Tous", lnEmpty: "aucune déclaration notée sur ce thème", lnHelp: "Notes attribuées automatiquement par une IA, non relues. Pointillés : moins de 3 déclarations.",
+    cmpNote: "Chaque barre part du milieu (3, équilibre) : vers la droite, le candidat veut accélérer ; vers la gauche, encadrer. Plus elle est longue, plus la position est marquée. Menace et opportunité : à quel point leurs déclarations présentent l'IA comme un danger, ou comme une chance, de 1 (pas du tout) à 5 (fortement) ; seules comptent les notes cohérentes avec le cadrage de la déclaration. Chaque document compte pour un. Notes attribuées automatiquement par une IA, non relues. « Données insuffisantes » : moins de 3 déclarations ou un seul document ; aucune note, aucune comparaison. Écart de moins de 0,75 point : proches ; plus de 1,75 : opposées.",
+    cmpNeg: "Contre · Encadrer", cmpPos: "Pour · Accélérer", cmpMoreThreat: "{name} y voit plus un danger", cmpMoreOpp: "{name} y voit plus une chance", cmpFrameClose: "Niveaux proches", cmpThin: "« Données insuffisantes » : moins de 3 déclarations ou un seul document.", cmpInsufficient: "données insuffisantes",
+    lnTitle: "Thème par thème : encadrer ou accélérer l'IA ?", lnLead: "Chaque ligne est un thème. Plus une photo est à droite, plus le candidat veut développer l'IA sur ce thème ; plus elle est à gauche, plus il veut l'encadrer. Choisissez un ou plusieurs candidats pour ne garder qu'eux.", lnFollow: "Suivre un candidat", lnAll: "Tous", lnEmpty: "aucune déclaration notée sur ce thème", lnHelp: "Notes attribuées automatiquement par une IA, non relues. Une photo n'apparaît qu'avec au moins 3 déclarations tirées d'au moins 2 documents.", lnThin: "Données insuffisantes :",
     heatCountsTitle: "Combien de déclarations", heatCountsLead: "Le nombre de déclarations sur l'IA relevées pour chaque candidat, thème par thème : on voit qui parle de quoi, et combien. La dernière colonne compte celles qui présentent l'IA comme une opportunité (en haut à gauche) ou comme une menace (en bas à droite). Cliquez sur un chiffre pour lire les déclarations.",
     framings: { opportunity: "Opportunité", threat: "Menace", both: "Opportunité et menace" }, filterFraming: "Cadrage", allFramings: "Tous",
     framingHead: "Opportunité / Menace", framingTitle: "Déclarations qui présentent l'IA comme une opportunité (en haut à gauche) ou comme une menace (en bas à droite), tous axes confondus. Une déclaration qui dit les deux compte des deux côtés ; la plupart ne disent ni l'un ni l'autre et ne sont pas comptées.", framingOpp: "opportunité(s)", framingThreat: "menace(s)",
@@ -834,7 +837,7 @@ const I18N = {
     sourceKinds: { rss: "Flux RSS", page: "Page du site", pdf: "Document PDF", assemblee_nationale: "Comptes rendus de l'Assemblée nationale", sitemap: "Archives du site", transcript: "Transcription de vidéo", social: "Réseau social", youtube: "Chaîne YouTube (discours transcrits)", media: "Interviews et discours dans les médias (YouTube)" },
     fil: "Le fil", grille: "Le baromètre", methodo: "Méthodologie", corrections: "Corrections", legal: "Mentions légales", open: "Ouvrir",
     heroKicker: "Registre public · Présidentielle 2027", heroVersion: "Édition du", heroTitle: "Ce que les candidats disent de l'IA.",
-    principles: [["format_quote", "Mot pour mot"], ["archive", "Source et archive datées"], ["block", "Ni commentaire, ni score"]],
+    principles: [["format_quote", "Mot pour mot"], ["link", "Source et date"], ["rule", "Notes aux règles publiées"]],
     liveLabel: "Extrait du registre", equalPlace: "même place pour chacun",
     statClaims: "déclarations", statCands: "candidats", statTracked: "suivis", statUpdated: "mise à jour",
     doorFil: "Toutes les déclarations, datées et sourcées.", doorGrille: "Chaque candidat face aux dix axes. Les absences restent visibles.",
@@ -863,11 +866,11 @@ const I18N = {
       ["Les niveaux de source", ["Chaque source a un niveau, qui dit de qui viennent les mots :", "- **Niveau 1** : les mots du candidat (discours, programme signé, entretien, compte officiel).", "- **Niveau 2** : son parti ou son équipe, parlant en son nom.", "- **Niveau 3** : la presse parlant du candidat. Jamais publié comme déclaration ; seulement une piste pour un éditeur.", "- **Niveau 4** : les tiers. Même règle que la presse.", "Seuls les niveaux 1 et 2 deviennent des déclarations. Un niveau est souvent attribué par défaut selon la rubrique du site source, puis confirmé par un éditeur. Un niveau non confirmé est affiché en pointillés avec la mention « non confirmé »."]],
       ["Les dates", ["La date affichée est celle de la prise de parole ou de la publication par la source. Lorsque la source ne porte aucune date, la déclaration est marquée « date non précisée » et classée dans une section distincte en fin de fil. Ce n'est pas une date masquée : elle est inconnue."]],
       ["Absence et non-suivi", ["La grille distingue deux situations, sans jamais les masquer :", "- **« Aucune position identifiée »** : les sources configurées pour ce candidat ont été consultées et rien n'a été trouvé sur cet axe.", "- **« Non suivi »** : aucune source n'est configurée pour ce candidat ; nous n'écoutons pas, nous ne pouvons donc rien affirmer sur son silence."]],
-      ["Qui figure au registre", ["Le registre suit treize personnes : celles qui obtiennent le meilleur score au premier tour dans les sondages réalisés depuis le 1er juillet 2026, parmi celles testées dans au moins cinq sondages (données MieuxVoter, état du 9 novembre 2026). La liste suit donc les personnes que les instituts mesurent, pas seulement les candidatures déclarées : aucune n'est officielle avant la validation des parrainages par le Conseil constitutionnel, au printemps 2027. Quand une personne suivie ne se présente pas, le site l'indique à côté de son parti : Olivier Faure ne se présente plus depuis la primaire du 11 octobre 2026, François Hollande n'est pas déclaré. La liste est revue à la main."]],
+      ["Qui figure au registre", ["Le registre suit les treize personnes actuellement candidates (déclarées ou désignées par leur parti, sans retrait) qui obtiennent le meilleur score au premier tour dans les sondages réalisés depuis le 1er juillet 2026, parmi celles testées dans au moins cinq sondages (données MieuxVoter, état du 18 décembre 2026 ; liste revue le 21 décembre). Une personne qui se retire ou n'est pas déclarée n'est pas affichée ; ses déclarations passées restent conservées. Ne figurent plus : Olivier Faure (battu à la primaire du 11 octobre 2026), François Ruffin (retrait le 21 novembre), Marine Tondelier (retrait le 13 décembre), François Hollande (non déclaré). Chaque matin, le registre compare sa liste à d'autres sources ; quand l'une signale un changement plus récent, le site l'indique à côté du nom, « non vérifié », jusqu'à ce que la rédaction tranche. Aucune candidature n'est officielle avant la validation des parrainages par le Conseil constitutionnel, au printemps 2027."]],
       ["Égalité de traitement", ["Le registre est publié pendant une campagne nationale sous le nom d'une institution. Les candidats sont présentés avec une place et une mise en forme identiques, par ordre alphabétique (ou dans un ordre tiré au sort à chaque visite). Les portraits sont affichés au même format. Aucun classement des candidats n'est produit : les notes décrivent des positions, jamais la valeur d'un candidat."]],
       ["Les quatre notes (grille provisoire)", ["Chaque déclaration reçoit jusqu'à quatre notes de 1 à 5 :", "- **Encadrer ↔ Accélérer** (depuis le 10 novembre 2026) : la déclaration pousse-t-elle à encadrer, protéger, freiner l'IA (1) ou à la développer, la financer, la libérer (5) ? 3 correspond à « développer avec des garde-fous ». Une déclaration qui ne prend pas parti n'a pas cette note.", "- **Concrétude** (depuis le 10 novembre) : 1 pour une idée générale, 5 pour une mesure chiffrée et datée.", "- **Menace** (depuis le 16 novembre) : à quel point la déclaration présente l'IA comme un danger, de 1 (pas du tout) à 5 (fortement).", "- **Opportunité** (depuis le 16 novembre) : à quel point elle la présente comme une chance, de 1 (pas du tout) à 5 (fortement)."]],
       ["Comment une note est donnée", ["- **1. La grille** : pour chaque thème, elle dit ce que valent 1, 3 et 5 (fichier config/scoring.yaml du projet).", "- **2. Mistral propose** une note, avec sa raison en une phrase et les mots de la déclaration sur lesquels il s'appuie.", "- **3. Le code vérifie** que ces mots figurent dans la déclaration ; sinon, la note est écartée.", "- **4. Tout est affiché** : chaque déclaration montre ses notes et leurs raisons.", "La grille est provisoire et la notation n'a été relue par personne."]],
-      ["Du score au baromètre : l'analyse en composantes principales (ACP)", ["Le baromètre et le comparateur placent chaque candidat à partir de ses notes :", "- **Un thème choisi** : sa position est la moyenne de ses notes sur ce thème.", "- **Plusieurs thèmes** : l'axe « Encadrer ↔ Accélérer » ne mélange pas toutes ses déclarations ; il combine ses moyennes thème par thème.", "- **Le poids de chaque thème** : il vient d'une analyse en composantes principales (ACP) du tableau candidats × thèmes. C'est le carré du coefficient du thème sur la première composante, la méthode de l'OCDE pour les indicateurs composites.", "- **Ce que ça change** : le thème dont un candidat parle le plus ne domine pas sa position ; les thèmes qui distinguent les candidats pèsent davantage, et un thème sur lequel tous s'accordent pèse peu. Les thèmes dont un candidat ne parle pas n'entrent pas dans sa position.", "- **La concrétude** reste la moyenne simple de ses déclarations.", "- **Hachuré** : une moyenne calculée sur moins de trois déclarations est fragile."]],
+      ["Du score au baromètre : des moyennes avec des garde-fous", ["Le baromètre et le comparateur placent chaque candidat à partir de ses notes, selon des règles fixes, publiées ici et identiques pour tous :", "- **Un document, une voix** : sur un thème, la position est la moyenne des documents (discours, programme, entretien, publication), chaque document comptant pour la moyenne de ses propres déclarations. Un programme de 300 phrases ne pèse pas plus qu'un entretien.", "- **Assez de preuves, ou pas de note** : une moyenne n'est publiée qu'avec au moins 3 déclarations tirées d'au moins 2 documents. En dessous, le site écrit « données insuffisantes » ; le thème n'entre ni dans les comparaisons, ni dans les écarts, ni dans les classements.", "- **Plusieurs thèmes** : chaque thème assez documenté pèse autant, à condition d'en avoir au moins 2. Aucun poids n'est appris des données : la position d'un candidat ne bouge pas parce qu'un autre a parlé.", "- **Propos rapportés** : une citation qui nomme le candidat (« Gabriel Attal défend… ») rapporte sa position plutôt qu'elle ne l'exprime ; elle reste dans le fil, sans note.", "- **Menace et opportunité** : une note ne compte que si elle concorde avec le cadrage de la déclaration, lu séparément (par exemple, une menace de 3 ou plus sur une déclaration qui ne présente pas l'IA comme un danger est écartée). Deux lectures qui se contredisent ne prouvent rien.", "- **Une seule grille** : toutes les notes affichées viennent de la même version de la grille ; une citation publiée sur plusieurs réseaux compte une fois."]],
       ["Opportunité ou menace", ["Depuis le 10 novembre 2026, chaque déclaration indique aussi si elle présente l'IA comme une opportunité, une menace, les deux, ou rien de tel (le cas le plus fréquent : une mesure, un fait). Le classement est automatique : un modèle de langage propose, et il doit s'appuyer sur des mots de la citation elle-même, que le code retrouve ; sinon la déclaration n'est pas comptée. Le baromètre en donne les comptes bruts par candidat ; les notes Menace et Opportunité (ci-dessus) en mesurent l'intensité. C'est une lecture du cadrage de chaque phrase, pas un jugement sur le candidat ; elle n'a été relue par personne."]],
       ["Repérage et classement", ["Les déclarations de cette édition ont été repérées et rattachées à un axe automatiquement, passage par passage, à partir d'une consigne versionnée et publiée ; chaque réponse est enregistrée. Seuls les passages qui mentionnent l'IA ou le numérique sont examinés. Deux contrôles automatiques s'appliquent à chaque déclaration :", "- **La citation** doit figurer mot pour mot dans le texte source.", "- **Le résumé et le contexte** ne doivent contenir aucun terme évaluatif.", "Les déclarations marquées « Vérifiée » ont en outre été relues par des vérificateurs automatiques indépendants : trois sur le fond (est-ce une position sur l'IA, du candidat ou de son parti ?), deux sur l'axe, un sur la fidélité du résumé. Les autres, marquées « Contrôles automatiques », n'ont passé que les deux contrôles ci-dessus. Les passages sur l'IA pas encore classés sont signalés « en attente ». Aucune déclaration n'a encore été relue par un éditeur."]],
       ["Méthodologie technique", ["Le registre repose sur une chaîne de traitement conçue et développée par l'équipe du projet. Elle tourne chaque matin, et à la demande depuis le bouton « Actualiser ». Ses étapes sont détaillées ci-dessous."]],
@@ -891,23 +894,23 @@ const I18N = {
     alertUnverified: "unverified", alertOn: " on ",
     hnColon: ": ", hnTitle: "How we score, from 1 to 5", hnLead: "Each statement gets a score that says whether the candidate rather wants to restrain AI or to accelerate it.",
     hnLow: "Restrain", hnLowEx: "\"Ban facial recognition\"", hnMid: "Balanced", hnMidEx: "\"Develop AI, with safeguards\"", hnHigh: "Accelerate", hnHighEx: "\"Invest massively in AI\"",
-    hnSteps: [{ n: "1", h: "An AI reads the statement", p: "The Mistral model gives a score from 1 to 5 and says why in one sentence." }, { n: "2", h: "The score must rest on the quote", p: "The model quotes the words it relies on; a program checks they are in the statement, or the score is dropped." }, { n: "3", h: "We average", p: "A candidate's position on a topic is the average of their scores. Over several topics, their topic averages are combined, weighted by a principal component analysis: the topic they speak about most no longer dominates. With fewer than 3 statements the position is fragile: it is drawn dashed." }],
+    hnSteps: [{ n: "1", h: "An AI reads the statement", p: "The Mistral model gives a score from 1 to 5 and says why in one sentence." }, { n: "2", h: "The score must rest on the quote", p: "The model quotes the words it relies on; a program checks they are in the statement, or the score is dropped." }, { n: "3", h: "We average, with safeguards", p: "On a topic, a candidate's position is the average of their documents: each speech, programme or interview counts once, however long. It takes at least 3 statements from at least 2 documents; below that no score is shown (\"insufficient data\") and the topic enters no comparison. Over several topics, each well-documented topic weighs the same, if there are at least 2. A quote that speaks of the candidate in the third person is shown, never scored." }],
     hnNote: "The Threat and Opportunity scores, in the comparison, read the same way: from 1 (not at all) to 5 (strongly). Automatic scores, not reviewed by a person; each statement shows its score and its reason.",
     scTitle: "Where the candidates stand on AI", scLead: "Right: the candidate wants to develop AI. Top: they put forward precise measures. Pick one or more topics; hover a photo to learn more.", scThemes: "Topics", scAll: "All topics",
     scYHigh: "Precise measures", scYLow: "General talk",
-    scTooFew: "Too few scored statements on this topic to compare the candidates.", scSee: "See their statements", scHelp: "Scores given automatically by an AI, not reviewed. Dashed: fewer than 3 statements.", scAbsent: "Not speaking on this topic in our sources:",
+    scTooFew: "Too few scored statements on this topic to compare the candidates.", scSee: "See their statements", scHelp: "Scores given automatically by an AI, not reviewed. A candidate is placed only with enough statements: at least 3, from at least 2 documents, on at least 2 topics.", scAbsent: "Not speaking on this topic in our sources:", scThin: "Insufficient data to place them:",
     scX: ["Restrain", "Lean restrain", "Balanced", "Lean accelerate", "Accelerate"], scY: ["Very general", "Rather general", "Fairly precise", "Precise", "Very precise"], scCount1: "scored statement", scCountN: "scored statements", scTopics: "Mostly about", scOpp: "opportunity", scThreat: "threat",
     compare: "Compare", cmpLead: "Pick two to five candidates: drag them into the boxes, or click them (on a phone: tap them). We compare their positions on AI, topic by topic, from \"Restrain\" to \"Accelerate\", with their statements side by side.", cmpClear: "Remove", cmpDropHere: "Drop here", cmpPickMin: "Pick at least two candidates", cmpPickMore: "You can add {n} more", cmpPickFull: "Five candidates at most: remove one to add another", cmpHint1: "Drag a candidate here", cmpHint2: "Then a second one", cmpHintMore: "Optional",
     cmpProximity: "Closeness on AI", cmpByTheme: "By topic", cmpQuotes: "What they say", cmpNoQuote: "no scored statement", cmpNoScore: "no statement", cmpBothEnc: "Both for restraining", cmpBothAcc: "Both for accelerating", cmpBothMid: "Both in the middle", cmpLeanEnc: "for restraining", cmpLeanAcc: "for accelerating", cmpLeanMid: "in the middle",
     cmpExplain: "\"Close\": their average scores differ by less than 0.75 point out of 5, whether both lean towards restraining or accelerating. It does not mean they propose the same measures.", cmpMore: "See their {n} statements",
-    cmpClose: "Close positions", cmpSome: "Fairly different", cmpFar: "Opposed", cmpOnlyOne: "Only {name} speaks", cmpNone: "Nobody",
+    cmpClose: "Close positions", cmpSome: "Fairly different", cmpFar: "Opposed", cmpOnlyOne: "Only {name} has enough statements", cmpNone: "Nobody",
     cmpHeadClose: "Rather close", cmpHeadMixed: "Close on some topics, opposed on others", cmpHeadFar: "Rather opposed", cmpHeadNone: "No topic in common",
     cmpSummary: "On the {n} topics both {a} and {b} spoke about: close on {close}, fairly different on {some}, opposed on {far}.", cmpSummaryNone: "{a} and {b} never spoke about the same topic in our sources.",
     cmpAnd: "and", cmpClosest: "Closest: {pair}", cmpFarthest: "Farthest apart: {pair}.", cmpExplainMany: "Closeness: the mean gap between their scores, over the topics both spoke about. It does not mean they propose the same measures.",
     cmpAllEnc: "All for restraining", cmpAllAcc: "All for accelerating", cmpAllMid: "All in the middle", cmpGroupEnc: "Restrain", cmpGroupMid: "Middle", cmpGroupAcc: "Accelerate",
-    cmpNote: "Each bar gives the candidate's average score on the topic, from 1 (restrain) to 5 (accelerate): the longer it is, the more they want to accelerate. At 5 each, the two bars meet in the middle. Threat and opportunity: how strongly their statements present AI as a danger, or as a chance, from 1 (not at all) to 5 (strongly). Scores given automatically by an AI, not reviewed. Paler bar: fewer than 3 statements, a fragile score. A gap under 0.75 point: close; over 1.75: opposed.",
-    cmpNeg: "Against · Restrain", cmpPos: "For · Accelerate", cmpMoreThreat: "{name} sees it more as a danger", cmpMoreOpp: "{name} sees it more as a chance", cmpFrameClose: "Similar levels", cmpThin: "Paler bar: fewer than 3 statements, a fragile score.",
-    lnTitle: "Topic by topic: restrain or accelerate AI?", lnLead: "Each line is a topic. The further right a photo, the more the candidate wants to develop AI on that topic; the further left, the more they want to restrain it. Pick one or more candidates to show only them.", lnFollow: "Follow a candidate", lnAll: "All", lnEmpty: "no scored statement on this topic", lnHelp: "Scores given automatically by an AI, not reviewed. Dashed: fewer than 3 statements.",
+    cmpNote: "Each bar starts from the middle (3, balanced): to the right, the candidate wants to accelerate; to the left, to restrain. The longer it is, the stronger the position. Threat and opportunity: how strongly their statements present AI as a danger, or as a chance, from 1 (not at all) to 5 (strongly); only scores consistent with the statement's framing count. Each document counts once. Scores given automatically by an AI, not reviewed. \"Insufficient data\": fewer than 3 statements or a single document; no score, no comparison. A gap under 0.75 point: close; over 1.75: opposed.",
+    cmpNeg: "Against · Restrain", cmpPos: "For · Accelerate", cmpMoreThreat: "{name} sees it more as a danger", cmpMoreOpp: "{name} sees it more as a chance", cmpFrameClose: "Similar levels", cmpThin: "\"Insufficient data\": fewer than 3 statements or a single document.", cmpInsufficient: "insufficient data",
+    lnTitle: "Topic by topic: restrain or accelerate AI?", lnLead: "Each line is a topic. The further right a photo, the more the candidate wants to develop AI on that topic; the further left, the more they want to restrain it. Pick one or more candidates to show only them.", lnFollow: "Follow a candidate", lnAll: "All", lnEmpty: "no scored statement on this topic", lnHelp: "Scores given automatically by an AI, not reviewed. A photo appears only with at least 3 statements from at least 2 documents.", lnThin: "Insufficient data:",
     heatCountsTitle: "How many statements", heatCountsLead: "The number of statements on AI recorded for each candidate, topic by topic: who talks about what, and how much. The last column counts those presenting AI as an opportunity (top left) or as a threat (bottom right). Click a number to read the statements.",
     framings: { opportunity: "Opportunity", threat: "Threat", both: "Opportunity and threat" }, filterFraming: "Framing", allFramings: "All",
     framingHead: "Opportunity / Threat", framingTitle: "Statements presenting AI as an opportunity (top left) or as a threat (bottom right), across all axes. A statement saying both counts on both sides; most say neither and are not counted.", framingOpp: "opportunity", framingThreat: "threat",
@@ -915,7 +918,7 @@ const I18N = {
     sourceKinds: { rss: "RSS feed", page: "Website page", pdf: "PDF document", assemblee_nationale: "National Assembly verbatim records", sitemap: "Website archive", transcript: "Video transcript", social: "Social media", youtube: "YouTube channel (transcribed speeches)", media: "Interviews and speeches in the media (YouTube)" },
     fil: "The feed", grille: "The barometer", methodo: "Methodology", corrections: "Corrections", legal: "Legal notices", open: "Open",
     heroKicker: "Public register · Presidential election 2027", heroVersion: "Edition of", heroTitle: "What the candidates say about AI.",
-    principles: [["format_quote", "Word for word"], ["archive", "Dated source and archive"], ["block", "No commentary, no score"]],
+    principles: [["format_quote", "Word for word"], ["link", "Source and date"], ["rule", "Scores by published rules"]],
     liveLabel: "From the register", equalPlace: "equal space for each",
     statClaims: "statements", statCands: "candidates", statTracked: "tracked", statUpdated: "updated",
     doorFil: "Every statement, dated and sourced.", doorGrille: "Every candidate against the ten axes. Gaps stay visible.",
@@ -944,11 +947,11 @@ const I18N = {
       ["Source levels", ["Each source has a level, which says whose words they are:", "- **Level 1**: the candidate's own words (speech, signed programme, interview, official account).", "- **Level 2**: their party or staff, speaking on their behalf.", "- **Level 3**: press reporting about them. Never published as a statement; only a lead for an editor.", "- **Level 4**: third parties. Same rule as the press.", "Only levels 1 and 2 become statements. A level is often assigned by default from the section of the source website, then confirmed by an editor. An unconfirmed level is shown with a dashed border and the note 'unconfirmed'."]],
       ["Dates", ["The date shown is that of the speech or of publication by the source. When the source carries no date, the statement is marked 'date not specified' and listed in a separate section at the end of the feed. It is not a hidden date: it is unknown."]],
       ["Absence and non-tracking", ["The grid tells two situations apart, and never hides them:", "- **'No position identified'**: the sources configured for this candidate were checked and nothing was found on this axis.", "- **'Not tracked'**: no source is configured for this candidate; we are not listening, so we can claim nothing about their silence."]],
-      ["Who is on the register", ["The register follows thirteen people: those with the best first-round score in polls conducted since 1 July 2026, among those tested in at least five polls (MieuxVoter data, as of 9 November 2026). The list therefore follows the people pollsters measure, not only declared candidacies: none is official before the Constitutional Council validates the sponsorships, in spring 2027. When someone on the list is not running, the site says so next to their party: Olivier Faure has not been running since the 11 October 2026 primary, François Hollande has not declared. The list is reviewed by hand."]],
+      ["Who is on the register", ["The register follows the thirteen people currently running (declared or designated by their party, not withdrawn) with the best first-round score in polls conducted since 1 July 2026, among those tested in at least five polls (MieuxVoter data as of 18 December 2026; list reviewed on 21 December). Someone who withdraws or has not declared is not shown; their past statements are kept. No longer shown: Olivier Faure (lost the 11 October 2026 primary), François Ruffin (withdrew on 21 November), Marine Tondelier (withdrew on 13 December), François Hollande (not declared). Every morning the register compares its list with other sources; when one reports a newer change, the site says so next to the name, \"unverified\", until the editors decide. No candidacy is official before the Constitutional Council validates the sponsorships, in spring 2027."]],
       ["Equal treatment", ["The register is published during a national campaign under an institution's name. Candidates are presented with identical space and formatting, in alphabetical order (or in an order drawn at random on each visit). Portraits are shown in the same format. No ranking of candidates is produced: scores describe positions, never a candidate's worth."]],
       ["The four scores (provisional grid)", ["Each statement gets up to four scores from 1 to 5:", "- **Restrain ↔ Accelerate** (since 10 November 2026): does the statement push to restrain, protect against, slow down AI (1) or to develop, fund, free it (5)? 3 means \"develop with safeguards\". A statement that takes no side has no such score.", "- **Concreteness** (since 10 November): 1 for a general idea, 5 for a measure with figures and dates.", "- **Threat** (since 16 November): how strongly the statement presents AI as a danger, from 1 (not at all) to 5 (strongly).", "- **Opportunity** (since 16 November): how strongly it presents AI as a chance, from 1 (not at all) to 5 (strongly)."]],
       ["How a score is given", ["- **1. The grid**: for each topic, it says what 1, 3 and 5 mean (file config/scoring.yaml in the project).", "- **2. Mistral proposes** a score, with its reason in one sentence and the words of the statement it rests on.", "- **3. Code checks** that those words are in the statement; otherwise the score is dropped.", "- **4. Everything is shown**: each statement displays its scores and their reasons.", "The grid is provisional and nobody has reviewed the scoring."]],
-      ["From scores to the barometer: principal component analysis (PCA)", ["The barometer and the comparison place each candidate from their scores:", "- **One topic selected**: their position is the average of their scores on that topic.", "- **Several topics**: the Restrain ↔ Accelerate axis does not pool all their statements; it combines their topic averages.", "- **The weight of each topic**: it comes from a principal component analysis (PCA) of the candidates × topics table. It is the squared loading of the topic on the first component, the OECD method for composite indicators.", "- **What it changes**: the topic a candidate speaks about most does not dominate their position; the topics that set the candidates apart weigh more, and a topic all agree on weighs little. Topics a candidate does not speak about do not enter their position.", "- **Concreteness** stays the plain average of their statements.", "- **Hatched**: an average over fewer than three statements is fragile."]],
+      ["From scores to the barometer: averages with safeguards", ["The barometer and the comparison place each candidate from their scores, by fixed rules, published here and the same for all:", "- **One document, one voice**: on a topic, the position is the average over documents (speech, programme, interview, post), each document counting as the average of its own statements. A 300-sentence programme weighs no more than an interview.", "- **Enough evidence, or no score**: an average is published only with at least 3 statements from at least 2 documents. Below that the site says \"insufficient data\"; the topic enters no comparison, gap or ranking.", "- **Several topics**: each well-documented topic weighs the same, provided there are at least 2. No weight is learnt from the data: a candidate's position does not move because another one spoke.", "- **Reported speech**: a quote that names the candidate (\"Gabriel Attal defends…\") reports their position rather than states it; it stays in the feed, unscored.", "- **Threat and opportunity**: a score counts only when it agrees with the statement's framing, read separately (a threat of 3 or more on a statement that does not present AI as a danger is set aside, for instance). Two readings that contradict each other prove nothing.", "- **One grid**: every score shown comes from the same version of the grid; a quote posted on several networks counts once."]],
       ["Opportunity or threat", ["Since 10 November 2026, each statement also says whether it presents AI as an opportunity, a threat, both, or neither (the most common case: a measure, a fact). The classification is automatic: a language model proposes, and it must rest on words of the quote itself, which code finds; otherwise the statement is not counted. The barometer gives raw counts per candidate; the Threat and Opportunity scores (above) measure how strongly. It reads how each sentence is framed; it does not judge the candidate. Nobody has reviewed it yet."]],
       ["Finding and classifying", ["The statements in this edition were found and attached to an axis automatically, passage by passage, from a versioned, published instruction; every answer is recorded. Only passages that mention AI or digital technology are examined. Two automatic checks apply to every statement:", "- **The quote** must appear word for word in the source text.", "- **The summary and the context** may contain no evaluative term.", "Statements marked “Verified” were also checked by independent automated verifiers: three on substance (is it an AI-policy position, by the candidate or their party?), two on the axis, one on the fidelity of the summary. The others, marked “Automatic checks”, passed only the two checks above. Passages about AI not yet classified are shown as “pending”. No statement has been reviewed by an editor yet."]],
       ["Technical methodology", ["The register rests on a processing chain designed and built by the project team. It runs every morning, and on demand from the \"Refresh\" button. Its steps are detailed below."]],
@@ -1249,18 +1252,30 @@ class Component extends DCLogic {
     const themeQ = fThemes.join(","), focusQ = lnFocus.join(",");
     const tint = id => "oklch(.97 .014 " + hueOf(id) + ")";
     const oriented = D.claims.filter(x => x.scores && x.scores.orientation);
+    // Averages come computed from data.js (domain/positions.py): the page averages
+    // nothing itself. A cell without enough evidence has m === null and is never drawn.
+    const POS = D.positions || {}, RULES = D.rules || {};
+    const cellOf = (cid, axis, scale) => { const x = ((POS[cid] || {}).axes || {})[axis], v = x && x[scale]; return v && v.n ? v : null; };
+    const enoughOf = (cid, axis, scale) => { const v = cellOf(cid, axis, scale); return v && v.enough ? v : null; };
+    // Several topics: equal weight per topic with enough evidence, at least minTopics.
+    const combine = (cid, axes, scale) => {
+      const vs = axes.map(a => enoughOf(cid, a, scale)).filter(Boolean), need = axes.length === 1 ? 1 : (RULES.minTopics || 2);
+      return vs.length >= need ? { m: vs.reduce((u, v) => u + v.m, 0) / vs.length, n: vs.reduce((u, v) => u + v.n, 0), topics: vs.length } : null;
+    };
+    const framingOf = (cid, scale) => { const v = ((POS[cid] || {}).framing || {})[scale]; return v && v.n ? v : null; };
     const lnChips = [{ id: "", label: t.lnAll, photoCss: "none", noPhoto: false, initials: "", hasFace: false, padLeft: "11px" }].concat(cands.filter(c => oriented.some(x => x.cand === c.id)).map(c => ({ id: c.id, label: c.last, ...face(c), hasFace: true, padLeft: "4px" }))).map(x => {
       const on = x.id ? lnFocus.includes(x.id) : !lnFocus.length;
       return { ...x, href: H("grille", null, { focus: x.id ? toggled(lnFocus, x.id) : "", theme: themeQ }), current: on ? "true" : undefined, border: on ? "#0B0C0F" : "#D8D5CE", bg: on ? "#0B0C0F" : "transparent", color: on ? "#F3F1EC" : "#0B0C0F" };
     });
     const lnRows = D.axes.map(a => {
-      const placed = [];
+      const placed = [], thinNames = [];
       cands.forEach(c => {
-        const v = oriented.filter(x => x.cand === c.id && x.axis === a.id).map(x => x.scores.orientation.value);
-        if (v.length) placed.push({ c, n: v.length, m: v.reduce((u, w) => u + w, 0) / v.length });
+        const v = cellOf(c.id, a.id, "orientation");
+        if (!v) return;
+        if (v.enough) placed.push({ c, n: v.n, m: v.m }); else thinNames.push(c.last);
       });
       const dots = placed.map((p, i) => {
-        const c = p.c, isFocus = lnFocus.includes(c.id), thin = p.n < minN, left = (p.m - 1) / 4 * 100;
+        const c = p.c, isFocus = lnFocus.includes(c.id), thin = false, left = (p.m - 1) / 4 * 100;
         const shown = q => !lnFocus.length || lnFocus.includes(q.c.id), hidden = !shown(p);
         const close = hidden ? 0 : placed.filter((o, j) => j < i && shown(o) && Math.abs(o.m - p.m) < .22).length;
         const shift = close === 0 ? 0 : (close % 2 ? -1 : 1) * Math.ceil(close / 2) * 15;
@@ -1274,67 +1289,33 @@ class Component extends DCLogic {
           title: fullName(c) + " — " + axLabel(a) + " : " + word + " (" + fmtAvg(p.m) + " / 5, " + p.n + " " + (p.n === 1 ? t.scCount1 : t.scCountN) + ")"
         };
       });
-      return { label: axLabel(a), icon: ICON.axis[a.id], ink: axInk(a.id), tint: tint(a.id), dots, isEmpty: !placed.some(p => !lnFocus.length || lnFocus.includes(p.c.id)) };
+      return { label: axLabel(a), icon: ICON.axis[a.id], ink: axInk(a.id), tint: tint(a.id), dots, isEmpty: !placed.some(p => !lnFocus.length || lnFocus.includes(p.c.id)) && !thinNames.length, hasThin: thinNames.length > 0, thinLine: t.lnThin + " " + thinNames.join(", ") };
     });
     // Scatter: x = orientation average, y = concreteness average, per candidate, on one theme.
     const onTheme = x => !fThemes.length || fThemes.includes(x.axis);
-    const avgOf = (list, id) => { const v = list.filter(x => x.scores && x.scores[id]).map(x => x.scores[id].value); return v.length ? v.reduce((u, w) => u + w, 0) / v.length : null; };
     const scored = D.claims.filter(x => x.scores && x.scores.orientation && x.scores.concreteness);
-    // Restrain <-> Accelerate over several topics: first each candidate's average topic by
-    // topic, then a weighted average of those, the weights from a principal component
-    // analysis of the candidates x topics table (squared loadings of the first component,
-    // the OECD method for composite indicators). A topic a candidate speaks a lot about no
-    // longer outweighs the others; a topic that sets the candidates apart weighs more.
-    const themeMean = (list, axis) => { const v = list.filter(x => x.axis === axis).map(x => x.scores.orientation.value); return v.length ? v.reduce((u, w) => u + w, 0) / v.length : null; };
-    const scWeights = (() => {
-      const rows = cands.map(c => { const mine = scored.filter(x => x.cand === c.id); return D.axes.map(a => themeMean(mine, a.id)); }).filter(r => r.some(v => v !== null));
-      const cols = D.axes.map((a, j) => j).filter(j => rows.filter(r => r[j] !== null).length >= 3);
-      if (rows.length < 3 || cols.length < 2) return null;
-      // Missing topics take the topic's mean, for the weights only: they never enter a position.
-      const Z = rows.map(() => []), keep = [];
-      cols.forEach(j => {
-        const known = rows.map(r => r[j]).filter(v => v !== null), mu = known.reduce((u, w) => u + w, 0) / known.length;
-        const col = rows.map(r => r[j] === null ? mu : r[j]);
-        const sd = Math.sqrt(col.reduce((u, w) => u + (w - mu) * (w - mu), 0) / (col.length - 1));
-        if (!sd) return;
-        keep.push(j); col.forEach((v, i) => Z[i].push((v - mu) / sd));
-      });
-      const p = keep.length, n = Z.length;
-      if (p < 2) return null;
-      const C = keep.map((_, a) => keep.map((_, b) => Z.reduce((u, r) => u + r[a] * r[b], 0) / (n - 1)));
-      let v = keep.map(() => 1);
-      for (let k = 0; k < 300; k++) { const w = C.map(row => row.reduce((u, x, b) => u + x * v[b], 0)); const nn = Math.hypot(...w) || 1; v = w.map(x => x / nn); }
-      const weights = {};
-      D.axes.forEach(a => { weights[a.id] = 0; });
-      keep.forEach((j, b) => { weights[D.axes[j].id] = v[b] * v[b]; });
-      return weights;
-    })();
-    const xOf = mine => {
-      const themes = D.axes.map(a => [a.id, themeMean(mine, a.id)]).filter(e => e[1] !== null);
-      if (themes.length < 2 || !scWeights) return avgOf(mine, "orientation");
-      const total = themes.reduce((u, e) => u + scWeights[e[0]], 0);
-      return total > 0 ? themes.reduce((u, e) => u + scWeights[e[0]] * e[1], 0) / total : themes.reduce((u, e) => u + e[1], 0) / themes.length;
-    };
-    const scPlaced = [], scAbsent = [];
+    const scAxes = fThemes.length ? fThemes : D.axes.map(a => a.id);
+    const scPlaced = [], scAbsent = [], scThin = [];
     cands.forEach(c => {
       const mine = scored.filter(x => x.cand === c.id && onTheme(x));
       if (!mine.length) { scAbsent.push(fullName(c)); return; }
-      scPlaced.push({ c, mine, x: fThemes.length === 1 ? avgOf(mine, "orientation") : xOf(mine), y: avgOf(mine, "concreteness") });
+      const x = combine(c.id, scAxes, "orientation"), y = combine(c.id, scAxes, "concreteness");
+      if (!x || !y) { scThin.push(fullName(c)); return; }
+      scPlaced.push({ c, mine, x: x.m, y: y.m, n: x.n });
     });
-    const scMaxN = Math.max(1, ...scPlaced.map(p => p.mine.length));
     // Every candidate who has scores keeps the same slot in the list, so that a dot moves,
     // appears or fades out instead of being swapped for another candidate's.
     const scEver = cands.filter(c => scored.some(x => x.cand === c.id));
     const scHiddenDot = c => ({ name: fullName(c), last: c.last, party: partyLine(c), ...face(c), left: "50%", top: "50%", size: "36px", z: "1", ringStyle: "solid", opacity: "0", scale: ".3", events: "none", tab: "-1", cardX: "left:0", cardY: "top:0", xWord: "", yWord: "", xValue: "", yValue: "", countLine: "", hasTopics: false, topicsLine: "", framingLine: "", hasQuote: false, quote: "", href: "#", aria: "" });
     const scVisible = scPlaced.map((p, i) => {
-      const c = p.c, n = p.mine.length, thin = n < minN;
+      const c = p.c, n = p.n, thin = false;
       const same = scPlaced.filter((o, j) => j < i && Math.abs(o.x - p.x) < .12 && Math.abs(o.y - p.y) < .12).length;
       const left = Math.min(100, Math.max(0, (p.x - 1) / 4 * 100 + same * 3.2)), top = Math.min(100, Math.max(0, (5 - p.y) / 4 * 100 + same * 2.4));
       const all = D.claims.filter(x => x.cand === c.id && onTheme(x));
       const topics = fThemes.length === 1 ? [] : D.axes.map(a => [a, all.filter(x => x.axis === a.id).length]).filter(e => e[1]).sort((u, w) => w[1] - u[1]).slice(0, 2).map(e => axLabel(e[0]));
       const opp = all.filter(x => hasFraming(x, "opportunity")).length, threat = all.filter(x => hasFraming(x, "threat")).length;
       const ex = p.mine.slice().sort((u, w) => Math.abs(w.scores.orientation.value - 3) - Math.abs(u.scores.orientation.value - 3) || (w.date || "").localeCompare(u.date || ""))[0];
-      const size = Math.round(36 + 34 * Math.sqrt(n / scMaxN)) + "px";
+      const size = "48px";
       const xWord = wordOf(t.scX, p.x), yWord = wordOf(t.scY, p.y), xValue = fmtAvg(p.x) + " / 5", yValue = fmtAvg(p.y) + " / 5";
       const countLine = n + " " + (n === 1 ? t.scCount1 : t.scCountN);
       return {
@@ -1440,7 +1421,8 @@ class Component extends DCLogic {
       };
     });
     const cmpReady = cmpSel.length >= 2;
-    const cmpAvg = (id, axis) => { const v = oriented.filter(x => x.cand === id && x.axis === axis).map(x => x.scores.orientation.value); return v.length ? { m: v.reduce((u, w) => u + w, 0) / v.length, n: v.length } : null; };
+    const cmpAvg = (id, axis) => enoughOf(id, axis, "orientation");
+    const cmpThinAt = (id, axis) => { const v = cellOf(id, axis, "orientation"); return !!v && !v.enough; };
     const cmpCounts = { close: 0, some: 0, far: 0 };
     // Diverging bars: each starts on the middle axis; left is negative (restrain, threat),
     // right positive (accelerate, opportunity). A score of 3 on Restrain/Accelerate is no bar.
@@ -1452,15 +1434,16 @@ class Component extends DCLogic {
       if (side === "r") return inside ? { left: "auto", right: "calc(" + pct(50 - w) + " + 6px)", text, color } : { left: "calc(" + pct(50 + w) + " + 6px)", right: "auto", text, color };
       return inside ? { left: "calc(" + pct(50 - w) + " + 6px)", right: "auto", text, color } : { left: "auto", right: "calc(" + pct(50 + w) + " + 6px)", text, color };
     };
-    const cmpBar = (slot, id, title, segs, labels) => ({ color: cmpHex(slot), photoCss: face(candById[id]).photoCss, title, segs, labels, none: !segs.length && !labels.length });
-    const oriBar = (slot, id, p) => {
-      if (!p) return cmpBar(slot, id, fullName(candById[id]), [], []);
+    const cmpBar = (slot, id, title, segs, labels, insufficient) => ({ color: cmpHex(slot), photoCss: face(candById[id]).photoCss, title, segs, labels, insufficient: !!insufficient, none: !insufficient && !segs.length && !labels.length });
+    const oriBar = (slot, id, p, thin) => {
+      if (!p) return cmpBar(slot, id, fullName(candById[id]) + (thin ? " : " + t.cmpInsufficient : ""), [], [], thin);
       const w = Math.abs(p.m - 3) / 2 * 50, side = p.m >= 3 ? "r" : "l";
       const title = fullName(candById[id]) + " : " + wordOf(t.scX, p.m) + " (" + fmtAvg(p.m) + " / 5, " + p.n + " " + (p.n === 1 ? t.scCount1 : t.scCountN) + ")";
-      return cmpBar(slot, id, title, w > 0 ? [seg(side, w, cmpRgb(slot), p.n < minN)] : [], [tag(slot, side, w, fmtAvg(p.m))]);
+      return cmpBar(slot, id, title, w > 0 ? [seg(side, w, cmpRgb(slot), false)] : [], [tag(slot, side, w, fmtAvg(p.m))]);
     };
     // Where each one leans: under 2.5 restrain, over 3.5 accelerate, in between the middle.
-    const lean = m => m < 2.5 ? "enc" : m > 3.5 ? "acc" : "mid";
+    // Same rounding as the word shown next to the score, so the two never disagree.
+    const lean = m => { const r = Math.round(m); return r <= 2 ? "enc" : r >= 4 ? "acc" : "mid"; };
     const cmpRowsRaw = !cmpReady ? [] : D.axes.map(a => {
       const ps = cmpSel.map(id => cmpAvg(id, a.id)), spoke = cmpSel.filter((id, i) => ps[i]);
       let verdict = t.cmpNone;
@@ -1478,22 +1461,22 @@ class Component extends DCLogic {
       }
       if (spoke.length === 1) verdict = t.cmpOnlyOne.replace("{name}", candById[spoke[0]].last);
       return {
-        sortKey: -spoke.length, label: axLabel(a), icon: ICON.axis[a.id], ink: axInk(a.id), tint: tint(a.id), bars: cmpSel.map((id, i) => oriBar(i, id, ps[i])),
+        sortKey: -spoke.length, label: axLabel(a), icon: ICON.axis[a.id], ink: axInk(a.id), tint: tint(a.id), bars: cmpSel.map((id, i) => oriBar(i, id, ps[i], cmpThinAt(id, a.id))),
         verdict, verdictColor: spoke.length >= 2 ? "#0B0C0F" : "#8A8F99", verdictWeight: spoke.length >= 2 ? "500" : "400", rowOpacity: spoke.length ? "1" : ".55"
       };
     });
     // Threat and opportunity: each candidate's average over all their scored statements.
-    const cmpOver = (id, scale) => { const v = D.claims.filter(x => x.cand === id && x.scores && x.scores[scale]).map(x => x.scores[scale].value); return v.length ? { m: v.reduce((u, w) => u + w, 0) / v.length, n: v.length } : null; };
+    const cmpOver = (id, scale) => { const v = framingOf(id, scale); return v && v.enough ? v : null; };
     // Threat and opportunity, two rows: a threat goes to the left, an opportunity to the
     // right, from 1 (none: no bar) to 5 (a full half).
     const cmpFrameRows = !cmpReady ? [] : [["threat", "l", "warning", "oklch(.5 .15 30)", "oklch(.95 .03 30)", t.cmpMoreThreat], ["opportunity", "r", "trending_up", "oklch(.48 .12 150)", "oklch(.95 .03 150)", t.cmpMoreOpp]].map(([id, side, icon, ink, tintC, more]) => {
       const sc = scales.find(x => x.id === id);
       if (!sc) return null;
       const bar = (slot, cid) => {
-        const p = cmpOver(cid, id);
-        if (!p) return cmpBar(slot, cid, fullName(candById[cid]), [], []);
+        const p = cmpOver(cid, id), thin = !p && !!framingOf(cid, id);
+        if (!p) return cmpBar(slot, cid, fullName(candById[cid]) + (thin ? " : " + t.cmpInsufficient : ""), [], [], thin);
         const w = (p.m - 1) / 4 * 50, title = fullName(candById[cid]) + " : " + sc[lang] + " " + fmtAvg(p.m) + " / 5 (" + p.n + " " + (p.n === 1 ? t.scCount1 : t.scCountN) + ")";
-        return cmpBar(slot, cid, title, w > 0 ? [seg(side, w, cmpRgb(slot), p.n < minN)] : [], [tag(slot, side, w, fmtAvg(p.m))]);
+        return cmpBar(slot, cid, title, w > 0 ? [seg(side, w, cmpRgb(slot), false)] : [], [tag(slot, side, w, fmtAvg(p.m))]);
       };
       const ps = cmpSel.map(cid => cmpOver(cid, id)), known = ps.filter(Boolean);
       const top = known.length >= 2 ? cmpSel[ps.indexOf(known.reduce((u, w) => (w.m > u.m ? w : u)))] : null;
@@ -1664,7 +1647,7 @@ class Component extends DCLogic {
       cardPad: dense ? "18px" : "26px", quoteSize: dense ? "19px" : "clamp(19px,1.7vw,25px)",
       cmpLegend: cmpSel.map((id, i) => ({ name: fullName(candById[id]), color: cmpHex(i) })), cmpExplain,
       cmpSlots, cmpCards, cmpReady, cmpRows, cmpHeadline, cmpSummary, cmpQuoteRows, cmpPrompt, cmpNote: t.cmpNote,
-      scThemeChips, scDots, scPlotBg: !fThemes.length ? "#FAF9F6" : fThemes.length === 1 ? tint(fThemes[0]) : "linear-gradient(135deg," + fThemes.map(tint).join(",") + ")", scTooFew: scPlaced.length < 2, scHasAbsent: scAbsent.length > 0, scAbsentLine: t.scAbsent + " " + scAbsent.join(", ") + ".",
+      scThemeChips, scDots, scPlotBg: !fThemes.length ? "#FAF9F6" : fThemes.length === 1 ? tint(fThemes[0]) : "linear-gradient(135deg," + fThemes.map(tint).join(",") + ")", scTooFew: scPlaced.length < 2, scHasAbsent: scAbsent.length > 0, scHasThin: scThin.length > 0, scThinLine: t.scThin + " " + scThin.join(", ") + ".", scAbsentLine: t.scAbsent + " " + scAbsent.join(", ") + ".",
       scXLow: (scales.find(x => x.id === "orientation") || {})[lang === "fr" ? "lowFr" : "lowEn"] || "", scXHigh: (scales.find(x => x.id === "orientation") || {})[lang === "fr" ? "highFr" : "highEn"] || "",
       hasScales: scales.length > 0, lnChips, lnRows,
       gridCaption: t.gridCaption, axisHeads: D.axes.map(a => ({ label: axLabel(a), icon: ICON.axis[a.id], desc: lang === "fr" ? a.descFr : a.descEn, ink: axInk(a.id), wash: axWash(a.id), line: axLine(a.id), totalLabel: String(axTotals[a.id]), barW: Math.round(100 * axTotals[a.id] / axMax) + "%", href: H("fil", null, { axe: a.id }) })), gridRows,
