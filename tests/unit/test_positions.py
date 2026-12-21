@@ -17,6 +17,7 @@ NAMES = {"camille-exemple": ("Camille Exemple", "Exemple")}
 def _said(axis: str, doc: str, orientation: int, **extra: object) -> ScoredStatement:
     scores = {"orientation": orientation, "concreteness": 3}
     framing = extra.pop("framing", "none")
+    own_words = bool(extra.pop("own_words", True))
     scores.update({k: v for k, v in extra.items() if isinstance(v, int)})
     return ScoredStatement(
         candidate_id="camille-exemple",
@@ -25,6 +26,7 @@ def _said(axis: str, doc: str, orientation: int, **extra: object) -> ScoredState
         quote=str(extra.get("quote", "Nous devons investir dans l'IA.")),
         scores=scores,
         framing=str(framing) if framing else None,
+        own_words=own_words,
     )
 
 
@@ -106,3 +108,22 @@ def test_a_disagreeing_threat_score_is_set_aside() -> None:
 
     assert found.set_aside == 3
     assert found.framing["threat"].mean == 4.0
+
+
+def test_a_partys_words_are_shown_but_not_scored() -> None:
+    party = [_said("travail", f"blog-{i}", 5, own_words=False) for i in range(4)]
+    own = [_said("travail", "discours", 1), _said("travail", "entretien", 1)] * 2
+
+    found = positions(party + own, NAMES, RULES)["camille-exemple"]
+
+    assert found.by_axis["travail"]["orientation"].mean == 1.0
+    assert found.not_own == 4
+    assert found.reported == 0
+
+
+def test_a_candidate_with_only_party_statements_has_no_position() -> None:
+    party = [_said(axis, f"blog-{i}", 4, own_words=False) for i in range(4) for axis in ("a", "b")]
+
+    found = positions(party, NAMES, RULES)["camille-exemple"]
+
+    assert not found.overall["orientation"].enough

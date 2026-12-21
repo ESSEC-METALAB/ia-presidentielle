@@ -12,7 +12,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from observatoire.domain.annotation import Dimension
-from observatoire.domain.models import Source
+from observatoire.domain.models import Source, TrustLevel
 from observatoire.domain.positions import (
     CandidatePositions,
     PositionRules,
@@ -196,6 +196,7 @@ def _statement(entry: RegisterEntry) -> ScoredStatement:
         quote=entry.annotation.quote,
         scores={s.scale: s.score for s in entry.scores},
         framing=entry.framing.value if entry.framing else None,
+        own_words=entry.document.trust_level == TrustLevel.OWN_WORDS,
     )
 
 
@@ -210,6 +211,7 @@ def _positions(found: CandidatePositions) -> dict[str, object]:
         "framing": {scale: average.as_json() for scale, average in found.framing.items()},
         "reported": found.reported,
         "setAside": found.set_aside,
+        "notOwn": found.not_own,
     }
 
 

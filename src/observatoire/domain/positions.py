@@ -20,6 +20,10 @@ The rules, each one published on the methodology page (config/scoring.yaml):
    more on a statement framed as neither threat nor both is set aside, and so is a
    statement framed as a threat with a threat score of 1; likewise for opportunity.
    Two readings that disagree are not evidence of either.
+6. Whose words. Only statements from a source of the candidate's own words (tier 1:
+   their site, account, speech, interview) are scored. A party's communiqué or blog
+   (tier 2) may be written by staff and speak for the party: it stays in the feed,
+   with its tier shown, and enters no average.
 """
 
 import re
@@ -50,6 +54,7 @@ class ScoredStatement:
     quote: str
     scores: Mapping[str, int]
     framing: str | None = None  # opportunity | threat | both | none | None (not framed)
+    own_words: bool = True  # tier 1: the candidate's own words. False: party (tier 2)
 
 
 @dataclass(frozen=True)
@@ -78,6 +83,7 @@ class CandidatePositions:
     framing: dict[str, Average] = field(default_factory=dict)  # threat, opportunity
     reported: int = 0  # statements not scored: reported speech
     set_aside: int = 0  # threat/opportunity scores that disagreed with the framing
+    not_own: int = 0  # statements not scored: a party's words, not the candidate's
 
 
 def is_reported_speech(quote: str, names: Iterable[str]) -> bool:
@@ -128,7 +134,8 @@ def positions(
 def _candidate(
     mine: Sequence[ScoredStatement], names: Sequence[str], rules: PositionRules
 ) -> CandidatePositions:
-    own = [s for s in mine if not is_reported_speech(s.quote, names)]
+    theirs = [s for s in mine if s.own_words]
+    own = [s for s in theirs if not is_reported_speech(s.quote, names)]
     by_axis: dict[str, dict[str, Average]] = {}
     for axis in sorted({s.axis for s in own}):
         on_axis = [s for s in own if s.axis == axis]
@@ -153,8 +160,9 @@ def _candidate(
         by_axis=by_axis,
         overall=overall,
         framing=framing,
-        reported=len(mine) - len(own),
+        reported=len(theirs) - len(own),
         set_aside=set_aside,
+        not_own=len(mine) - len(theirs),
     )
 
 

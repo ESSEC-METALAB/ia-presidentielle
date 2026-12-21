@@ -202,10 +202,19 @@ Règles désormais (`domain/positions.py`, `config/scoring.yaml`, chiffres livr�
 `data.js`, le site ne calcule plus aucune moyenne) : moyenne des moyennes par document ;
 au moins 3 déclarations tirées d'au moins 2 documents, sinon « données insuffisantes »,
 sans chiffre, hors de toute comparaison ; plusieurs thèmes à poids égaux, au moins 2
-thèmes suffisants ; propos rapportés (citation qui nomme le candidat) affichés, non notés ;
+thèmes suffisants ; seules les sources de niveau 1 (les propres mots du candidat)
+sont notées, celles du parti (niveau 2) affichées sans note ; propos rapportés (citation qui nomme le candidat) affichés, non notés ;
 menace et opportunité retenues seulement si elles concordent avec le cadrage ; une seule
 version de la grille à la fois ; une citation publiée sur plusieurs réseaux compte une
 fois. Taille des points du nuage fixe : elle suivait le volume collecté.
+
+**Attribution (21 décembre 2026).** Trois corrections. (1) Les déclarations de niveau 2
+(communiqué, blog de parti) ne sont plus notées : le blog du PCF portait des notes
+attribuées à Fabien Roussel. (2) Les chaînes YouTube ne sont plus `trust_confirmed` :
+le niveau 1 d'une vidéo dépend de qui parle, établi par l'empreinte vocale, pas de la
+chaîne. (3) La preuve qui nomme une voix doit se trouver dans ses propres tours de
+parole ou dans le tour qui précède l'un d'eux (« Camille Exemple, bonsoir ») ; un nom
+cité ailleurs dans l'émission ne désignait que la personne évoquée.
 
 **Notes Menace et Opportunité (16 novembre 2026).** À la demande du CTO, deux échelles
 de plus : `threat` (à quel point la citation présente l'IA comme un danger, 1 = pas du
