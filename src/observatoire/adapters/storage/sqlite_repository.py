@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 
 from observatoire.domain.annotation import SegmentAnnotation, StatementFraming, UsageRecord
 from observatoire.domain.models import (
+    CandidacyStatus,
     CandidateMention,
     DocumentSegmentation,
     ExcludedPassage,
@@ -21,6 +22,7 @@ from observatoire.domain.models import (
     SourceOutcome,
     TrustLevel,
 )
+from observatoire.domain.roster import CandidacyObservation, Confidence, StoredObservation
 from observatoire.domain.scoring import StatementScore
 
 _SCHEMA = resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8")
@@ -31,6 +33,11 @@ _DOCUMENT_COLUMNS = (
 _RUN_COLUMNS = (
     "run_id, source_id, started_at, duration_ms, status, fetched, new, duplicates, out_of_window,"
     " error"
+)
+_LEGACY_RUN = "import-legacy"
+_OBSERVATION_COLUMNS = (
+    "key, candidate_id, name, status, effective_on, source_id, source_url, confidence,"
+    " evidence, first_seen_at, last_seen_at"
 )
 _MENTIONS = TypeAdapter(tuple[CandidateMention, ...])
 
@@ -117,8 +124,11 @@ class SqliteRepository:
 
     def latest_by_source(self) -> dict[str, SourceOutcome]:
         rows = self._connection.execute(
-            f"SELECT {_RUN_COLUMNS} FROM source_runs AS r WHERE started_at = "
-            "(SELECT MAX(started_at) FROM source_runs WHERE source_id = r.source_id)"
+            # The legacy import replays a frozen database: its "ok" says nothing about
+            # whether the source answers today, and used to hide every live failure.
+            f"SELECT {_RUN_COLUMNS} FROM source_runs AS r WHERE run_id NOT LIKE '{_LEGACY_RUN}%'"
+            " AND started_at = (SELECT MAX(started_at) FROM source_runs"
+            f" WHERE source_id = r.source_id AND run_id NOT LIKE '{_LEGACY_RUN}%')"
         )
         return {row["source_id"]: _outcome(row) for row in rows}
 
@@ -279,6 +289,34 @@ class SqliteRepository:
         )
         return [(r[0], r[1], r[2], r[3], r[4]) for r in rows]
 
+    def record_observations(
+        self, observations: Sequence[CandidacyObservation], seen_at: datetime
+    ) -> int:
+        """ObservationStore: append the new, refresh last_seen_at of the rest. One
+        transaction, so a source's reading is either wholly current or not at all."""
+        stamp = seen_at.isoformat()
+        known = {
+            row["key"] for row in self._connection.execute("SELECT key FROM candidacy_observations")
+        }
+        fresh = {o.key: o for o in observations if o.key not in known}
+        with self._connection as connection:
+            connection.executemany(
+                "UPDATE candidacy_observations SET last_seen_at = ? WHERE key = ?",
+                [(stamp, o.key) for o in observations if o.key in known],
+            )
+            connection.executemany(
+                f"INSERT INTO candidacy_observations ({_OBSERVATION_COLUMNS})"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                [_observation_row(o, stamp) for o in fresh.values()],
+            )
+        return len(fresh)
+
+    def list_observations(self) -> list[StoredObservation]:
+        rows = self._connection.execute(
+            f"SELECT {_OBSERVATION_COLUMNS} FROM candidacy_observations ORDER BY first_seen_at"
+        )
+        return [_stored_observation(row) for row in rows]
+
 
 def _segment_row(segment: Segment) -> tuple[str, int, str, str, str]:
     return (
@@ -328,4 +366,38 @@ def _outcome(row: sqlite3.Row) -> SourceOutcome:
         duplicates=row["duplicates"],
         out_of_window=row["out_of_window"],
         error=row["error"],
+    )
+
+
+def _observation_row(o: CandidacyObservation, stamp: str) -> tuple[object, ...]:
+    return (
+        o.key,
+        o.candidate_id,
+        o.name,
+        o.status.value,
+        o.effective_on.isoformat() if o.effective_on else None,
+        o.source_id,
+        o.source_url,
+        int(o.confidence),
+        o.evidence,
+        stamp,
+        stamp,
+    )
+
+
+def _stored_observation(row: sqlite3.Row) -> StoredObservation:
+    day = row["effective_on"]
+    return StoredObservation(
+        observation=CandidacyObservation(
+            candidate_id=row["candidate_id"],
+            name=row["name"],
+            status=CandidacyStatus(row["status"]),
+            effective_on=date.fromisoformat(day) if day else None,
+            source_id=row["source_id"],
+            source_url=row["source_url"],
+            confidence=Confidence(row["confidence"]),
+            evidence=row["evidence"],
+        ),
+        first_seen_at=datetime.fromisoformat(row["first_seen_at"]),
+        last_seen_at=datetime.fromisoformat(row["last_seen_at"]),
     )

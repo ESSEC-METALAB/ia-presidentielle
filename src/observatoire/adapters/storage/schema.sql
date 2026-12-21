@@ -97,3 +97,22 @@ CREATE TABLE IF NOT EXISTS statement_scores (
     payload        TEXT NOT NULL,     -- StatementScore as JSON
     PRIMARY KEY (key, scorer_version)
 );
+
+-- Candidacies over time (domain/roster.py). Append-only: a row is never updated except
+-- last_seen_at, so what a source said survives the source changing its mind. A row whose
+-- last_seen_at is older than its source's latest reading is no longer said there.
+CREATE TABLE IF NOT EXISTS candidacy_observations (
+    key           TEXT PRIMARY KEY,  -- source|person|status|day|url
+    candidate_id  TEXT,              -- NULL: a person not in our roster
+    name          TEXT NOT NULL,
+    status        TEXT NOT NULL CHECK (status IN ('declared','designated','withdrawn','prospective')),
+    effective_on  TEXT,              -- ISO date as the source states it; NULL if none
+    source_id     TEXT NOT NULL,
+    source_url    TEXT NOT NULL,
+    confidence    INTEGER NOT NULL CHECK (confidence BETWEEN 1 AND 7),
+    evidence      TEXT,
+    first_seen_at TEXT NOT NULL,     -- ISO 8601 with offset
+    last_seen_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS observations_by_candidate ON candidacy_observations (candidate_id);

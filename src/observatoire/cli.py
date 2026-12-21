@@ -30,6 +30,7 @@ from observatoire.adapters.llm.recorded_llm_client import (
     load_answers,
 )
 from observatoire.adapters.llm.voxtral_diarizer import VoxtralDiarizer
+from observatoire.adapters.reporting.candidacy_note import render_candidacy_note
 from observatoire.adapters.reporting.corpus_html_renderer import CorpusHtmlRenderer
 from observatoire.adapters.reporting.register_data_script import RegisterDataScript
 from observatoire.adapters.reporting.static_site import write_site
@@ -41,7 +42,9 @@ from observatoire.adapters.sources.http_client import PoliteHttpClient, robots_f
 from observatoire.adapters.sources.legacy_pipeline_reader import LEGACY_KINDS, LegacyPipelineReader
 from observatoire.adapters.sources.media_reader import AudioRuns, HearingCache, MediaReader
 from observatoire.adapters.sources.mieuxvoter_roster import MieuxVoterRoster
+from observatoire.adapters.sources.own_words_signals import OwnWordsSignals
 from observatoire.adapters.sources.pdf_reader import PdfReader
+from observatoire.adapters.sources.roster_list_signals import RosterListSignals
 from observatoire.adapters.sources.rss_reader import RssReader
 from observatoire.adapters.sources.social_reader import SocialReader
 from observatoire.adapters.sources.transcript_reader import TranscriptReader
@@ -68,6 +71,7 @@ from observatoire.application.frame_statements import FrameStatements, FramingRe
 from observatoire.application.inspect_corpus import InspectCorpus
 from observatoire.application.score_statements import ScoreStatements
 from observatoire.application.segment_documents import SegmentDocuments
+from observatoire.application.track_roster import TrackRoster, resolve_all
 from observatoire.application.watch_changes import WatchChanges
 from observatoire.config.registry import (
     CrawlerSettings,
@@ -79,8 +83,15 @@ from observatoire.config.registry import (
 from observatoire.config.settings import Settings
 from observatoire.domain.annotation import AnnotationReport
 from observatoire.domain.errors import ConfigurationError
-from observatoire.domain.models import CollectionReport, RawDocument, SegmentationReport, Source
+from observatoire.domain.models import (
+    CandidacyStatus,
+    CollectionReport,
+    RawDocument,
+    SegmentationReport,
+    Source,
+)
 from observatoire.domain.ports import (
+    CandidacySignals,
     Clock,
     Diarizer,
     LLMClient,
@@ -88,6 +99,7 @@ from observatoire.domain.ports import (
     SpeechCheck,
     VoiceNamer,
 )
+from observatoire.domain.roster import Confidence
 from observatoire.domain.watch import needs_review
 from observatoire.observability.logging import configure_logging
 from observatoire.observability.usage_tracker import BufferedUsage, UsageRecordingClient
@@ -206,6 +218,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     watch.add_argument("--out", type=Path, default=Path("data/reports/veille.md"))
     watch.set_defaults(handler=_watch)
+    roster = commands.add_parser(
+        "roster", help="candidatures : lit les sources, garde l'historique, signale les écarts"
+    )
+    roster.add_argument("--out", type=Path, default=Path("data/reports/candidatures.md"))
+    roster.set_defaults(handler=_roster)
     usage = commands.add_parser("usage", help="tokens consommés par étape et par modèle")
     usage.set_defaults(handler=_usage)
     _add_web(commands)
@@ -421,7 +438,10 @@ def _annotate(args: argparse.Namespace, settings: Settings, registry: Registry) 
         lines = client.lines()
         args.batch_out.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
         print(f"{len(lines)} requête(s) écrite(s) dans {args.batch_out}")
-    return 0
+    # Passages with no usable answer are retried tomorrow, but today's run must not read
+    # "ok": an expired key fails every passage, and this is the only place it shows.
+    # A batch run defers every passage on purpose: those are not failures.
+    return 1 if report.failed and not isinstance(client, BatchRequestWriter) else 0
 
 
 def _frame(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
@@ -581,7 +601,10 @@ def _register(args: argparse.Namespace, settings: Settings, registry: Registry) 
             framings=repository.list_framings(),
             scores=repository.list_scores(),
         )
-    script = RegisterDataScript(registry.scoring.scales, registry.scoring.min_statements)
+        roster = resolve_all(repository, registry.candidates, alert_from=_alert_from(registry))
+    script = RegisterDataScript(
+        registry.scoring.scales, registry.scoring.min_statements, candidacies=roster.states
+    )
     page = write_site(args.template, args.out, script.render(register))
     tracked = sum(1 for c in register.candidates if c.monitored)
     verified = sum(1 for e in register.entries if e.verified)
@@ -642,6 +665,59 @@ def _watch(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
     if report.roster_error:
         print(f"  liste extérieure illisible : {report.roster_error}")
     return 0
+
+
+def _roster(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    crawler = registry.crawler
+    settings_roster = registry.watch.roster
+    with (
+        httpx.Client(
+            headers={"User-Agent": crawler.user_agent}, timeout=crawler.timeout_seconds
+        ) as client,
+        closing(SqliteRepository(settings.database_path)) as repository,
+    ):
+        policy = RobotsPolicy(crawler.user_agent, crawler.min_delay_seconds, robots_fetcher(client))
+        outside = MieuxVoterRoster(
+            PoliteHttpClient(client, policy, crawler.max_redirects),
+            settings_roster.url,
+            settings_roster.label,
+        )
+        signals: list[CandidacySignals] = [
+            RosterListSignals(
+                outside,
+                source_id=settings_roster.id,
+                url=settings_roster.url,
+                confidence=Confidence[settings_roster.confidence.upper()],
+            ),
+            OwnWordsSignals(
+                repository,
+                registry.sources,
+                {CandidacyStatus(k): v for k, v in registry.watch.candidacy.own_words.items()},
+            ),
+        ]
+        reading = TrackRoster(signals=signals, store=repository, clock=SystemClock()).run(
+            registry.candidates, alert_from=_alert_from(registry)
+        )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(render_candidacy_note(reading), encoding="utf-8")
+    alerts = [s for s in reading.states if s.alert]
+    print(
+        f"Candidatures : {reading.new_observations} observation(s) nouvelle(s),"
+        f" {len(alerts)} écart(s) affiché(s), {sum(len(s.leads) for s in reading.states)}"
+        f" piste(s), {len(reading.unlisted)} déclaré(s) hors liste ; écrit dans {args.out}"
+    )
+    for state in alerts:
+        if state.alert is None:
+            continue
+        seen = state.alert.observation
+        day = seen.effective_on or "date non précisée"
+        print(f"  ÉCART {state.candidate_id} : {seen.status.value} le {day} ({seen.source_id})")
+    # A source that could not be read is a failure the morning summary must show.
+    return 1 if reading.failed_sources else 0
+
+
+def _alert_from(registry: Registry) -> Confidence:
+    return Confidence[registry.watch.candidacy.alert_from.upper()]
 
 
 def _usage(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:

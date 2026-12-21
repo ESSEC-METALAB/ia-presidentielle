@@ -805,6 +805,9 @@ const I18N = {
   fr: {
     skip: "Aller au contenu", siteSub: "Registre des positions sur l'IA", navLabel: "Navigation principale", langLabel: "Langue",
     standing: { withdrawn: "ne se présente plus", prospective: "pressenti, non déclaré" },
+    alertStanding: { withdrawn: "retrait signalé", declared: "candidature signalée", designated: "désignation signalée", prospective: "statut signalé" },
+    alertConfidence: { aggregator: "liste communautaire", press: "presse", party: "parti", own_words: "propres mots", official: "liste officielle" },
+    alertUnverified: "non vérifié", alertOn: " le ",
     hnColon: " : ", hnTitle: "Comment on note, de 1 à 5", hnLead: "Chaque déclaration reçoit une note qui dit si le candidat veut plutôt encadrer l'IA ou plutôt l'accélérer.",
     hnLow: "Encadrer", hnLowEx: "« Interdire la reconnaissance faciale »", hnMid: "Équilibré", hnMidEx: "« Développer l'IA, avec des garde-fous »", hnHigh: "Accélérer", hnHighEx: "« Investir massivement dans l'IA »",
     hnSteps: [{ n: "1", h: "Une IA lit la déclaration", p: "Le modèle Mistral donne une note de 1 à 5 et explique pourquoi en une phrase." }, { n: "2", h: "La note doit s'appuyer sur la citation", p: "Le modèle cite les mots sur lesquels il se fonde ; un programme vérifie qu'ils figurent bien dans la déclaration, sinon la note est écartée." }, { n: "3", h: "On fait la moyenne", p: "La position d'un candidat sur un thème est la moyenne de ses notes. Sur plusieurs thèmes, on combine ses moyennes thème par thème, pondérées par une analyse en composantes principales : le thème dont il parle le plus ne domine plus. Avec moins de 3 déclarations, la position est fragile : elle apparaît en pointillés." }],
@@ -883,6 +886,9 @@ const I18N = {
   en: {
     skip: "Skip to content", siteSub: "Register of AI positions", navLabel: "Main navigation", langLabel: "Language",
     standing: { withdrawn: "no longer running", prospective: "possible candidate, not declared" },
+    alertStanding: { withdrawn: "withdrawal reported", declared: "candidacy reported", designated: "designation reported", prospective: "status reported" },
+    alertConfidence: { aggregator: "community list", press: "press", party: "party", own_words: "own words", official: "official list" },
+    alertUnverified: "unverified", alertOn: " on ",
     hnColon: ": ", hnTitle: "How we score, from 1 to 5", hnLead: "Each statement gets a score that says whether the candidate rather wants to restrain AI or to accelerate it.",
     hnLow: "Restrain", hnLowEx: "\"Ban facial recognition\"", hnMid: "Balanced", hnMidEx: "\"Develop AI, with safeguards\"", hnHigh: "Accelerate", hnHighEx: "\"Invest massively in AI\"",
     hnSteps: [{ n: "1", h: "An AI reads the statement", p: "The Mistral model gives a score from 1 to 5 and says why in one sentence." }, { n: "2", h: "The score must rest on the quote", p: "The model quotes the words it relies on; a program checks they are in the statement, or the score is dropped." }, { n: "3", h: "We average", p: "A candidate's position on a topic is the average of their scores. Over several topics, their topic averages are combined, weighted by a principal component analysis: the topic they speak about most no longer dominates. With fewer than 3 statements the position is fragile: it is drawn dashed." }],
@@ -1173,7 +1179,10 @@ class Component extends DCLogic {
     const axLabel = a => a[lang];
     const fullName = c => c.first + " " + c.last;
     // Shown although not running (editorial list): the party line says where they stand.
-    const partyLine = c => c.party + ((t.standing || {})[c.status] ? " · " + t.standing[c.status] : "");
+    // A newer word from another source that contradicts the record: shown, marked
+    // unverified, until an editor updates config/candidates.yaml (domain/roster.py).
+    const alertLine = c => { const a = c.candidacy && c.candidacy.alert; if (!a || !t.alertStanding) return ""; return " · ⚠ " + t.alertStanding[a.status] + (a.on ? t.alertOn + a.on.split("-").reverse().join("/") : "") + " (" + (t.alertConfidence[a.confidence] || a.source) + ", " + t.alertUnverified + ")"; };
+    const partyLine = c => c.party + ((t.standing || {})[c.status] ? " · " + t.standing[c.status] : "") + alertLine(c);
     const countOf = (cid, aid) => D.claims.filter(c => c.cand === cid && (!aid || c.axis === aid)).length;
     const nWord = n => n === 1 ? t.cellLabel1 : t.cellLabelN;
     const face = c => { const ph = photo(c.id); return { hasPhoto: !!ph, noPhoto: !ph, photo: ph, photoCss: ph ? "url(" + ph + ")" : "none", initials: initials(c) }; };

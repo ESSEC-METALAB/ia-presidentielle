@@ -39,12 +39,19 @@ seconds_until() {  # seconds_until HH:MM: from now to the next HH:MM, local time
     echo $((target - now))
 }
 
+# daily.sh keeps its own log in data/logs; its output also goes to the container's, so
+# the host's log viewer shows a failing morning without opening the volume.
 daily_loop() {
     local at
     at=$(env_value DAILY_TIME 08:00)
+    # A container (re)started after the hour would otherwise wait until tomorrow: catch up
+    # when the last update is more than a day old, or never happened.
+    if [[ -z "$(find data/last-update.json -mmin -1440 2>/dev/null)" ]]; then
+        scripts/daily.sh
+    fi
     while true; do
         sleep "$(seconds_until "$at")"
-        scripts/daily.sh >/dev/null 2>&1
+        scripts/daily.sh
     done
 }
 

@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from observatoire.domain.annotation import Dimension
 from observatoire.domain.models import Source
 from observatoire.domain.register import Register, RegisterCandidate, RegisterEntry
+from observatoire.domain.roster import CandidacyState, Confidence, StoredObservation
 from observatoire.domain.scoring import ScoreScale
 
 # Source kind -> the site's statement kind. Describes the medium, which is a fact; the
@@ -65,10 +66,47 @@ def _source(source: Source, documents: int, statements: int) -> dict[str, object
     }
 
 
+def _observation(item: StoredObservation) -> dict[str, object]:
+    seen = item.observation
+    return {
+        "status": seen.status.value,
+        "on": _iso(seen.effective_on),
+        "source": seen.source_id,
+        "url": seen.source_url,
+        "confidence": seen.confidence.name.lower(),
+        "firstSeen": item.first_seen_at.date().isoformat(),
+        "lastSeen": item.last_seen_at.date().isoformat(),
+        "current": item.current,
+    }
+
+
+def _candidacy(state: CandidacyState | None) -> dict[str, object] | None:
+    """The record shown, who stands behind it, an unverified contradiction if any, and
+    every observation kept, oldest first. Leads below the site threshold stay out."""
+    if state is None:
+        return None
+    record = state.published
+    return {
+        "status": record.status.value if record else None,
+        "since": _iso(record.since) if record else None,
+        "checkedOn": _iso(record.checked_on) if record else None,
+        "sources": list(record.sources) if record else [],
+        "by": state.published_by,
+        "alert": _observation(state.alert) if state.alert else None,
+        "history": [
+            _observation(o) for o in state.history if o.observation.confidence > Confidence.PATTERN
+        ],
+    }
+
+
 def _candidate(
-    listed: RegisterCandidate, register: Register, statements: Counter[str]
+    listed: RegisterCandidate,
+    register: Register,
+    statements: Counter[str],
+    state: CandidacyState | None = None,
 ) -> dict[str, object]:
     person = listed.candidate
+    published = state.published if state else person.candidacy
     return {
         "id": person.id,
         "first": person.given_name,
@@ -78,7 +116,9 @@ def _candidate(
         "tracked": listed.monitored,
         # declared | designated | withdrawn | prospective: the site labels the last two,
         # shown by editorial choice although they are not running.
-        "status": person.candidacy.status.value if person.candidacy else None,
+        "status": published.status.value if published else None,
+        # The status over time, from every source kept (domain/roster.py).
+        "candidacy": _candidacy(state),
         # AI passages nobody has annotated yet: the site says "en attente" for this
         # candidate's empty cells instead of "aucune position identifiée".
         "pending": register.pending.get(person.id, 0),
@@ -143,10 +183,18 @@ def _scale(scale: ScoreScale) -> dict[str, object]:
 
 
 class RegisterDataScript:
-    def __init__(self, scales: Sequence[ScoreScale] = (), min_statements: int = 3) -> None:
-        """`scales`: config/scoring.yaml; below `min_statements`, an average is marked thin."""
+    def __init__(
+        self,
+        scales: Sequence[ScoreScale] = (),
+        min_statements: int = 3,
+        *,
+        candidacies: Sequence[CandidacyState] = (),
+    ) -> None:
+        """`scales`: config/scoring.yaml; below `min_statements`, an average is marked thin.
+        `candidacies`: each person's status over time (application/track_roster.py)."""
         self._scales = tuple(scales)
         self._min_statements = min_statements
+        self._candidacies = {state.candidate_id: state for state in candidacies}
 
     def render(self, register: Register) -> str:
         statements = Counter(entry.source.id for entry in register.entries)
@@ -159,7 +207,10 @@ class RegisterDataScript:
             "axes": [_axis(d) for d in register.dimensions],
             "scales": [_scale(s) for s in self._scales],
             "minStatements": self._min_statements,
-            "candidates": [_candidate(c, register, statements) for c in register.candidates],
+            "candidates": [
+                _candidate(c, register, statements, self._candidacies.get(c.candidate.id))
+                for c in register.candidates
+            ],
             "claims": [_claim(e) for e in register.entries],
             "corrections": [],
         }

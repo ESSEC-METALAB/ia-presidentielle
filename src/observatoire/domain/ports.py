@@ -22,6 +22,7 @@ from observatoire.domain.annotation import (
     UsageRecord,
 )
 from observatoire.domain.models import (
+    Candidate,
     CandidateMention,
     CorpusOverview,
     DocumentSegmentation,
@@ -36,6 +37,7 @@ from observatoire.domain.models import (
     VoiceTurn,
 )
 from observatoire.domain.register import Register, RegisterEntry
+from observatoire.domain.roster import CandidacyObservation, StoredObservation
 from observatoire.domain.scoring import ScoreDraft, StatementScore
 from observatoire.domain.watch import RosterEntry, WatchReport
 
@@ -242,6 +244,27 @@ class RosterSource(Protocol):
     def fetch(self) -> list[RosterEntry]:
         """Raises SourceUnavailableError when the list cannot be read."""
         ...
+
+
+class CandidacySignals(Protocol):
+    """One source of observations on candidacies (domain/roster.py)."""
+
+    @property
+    def source_id(self) -> str: ...
+
+    def observe(self, candidates: Sequence[Candidate]) -> list[CandidacyObservation]:
+        """Raises SourceUnavailableError when the source cannot be read."""
+        ...
+
+
+class ObservationStore(Protocol):
+    def record_observations(
+        self, observations: Sequence[CandidacyObservation], seen_at: datetime
+    ) -> int:
+        """Append the new ones, refresh last_seen_at of those seen again; returns new."""
+        ...
+
+    def list_observations(self) -> list[StoredObservation]: ...
 
 
 class WatchRenderer(Protocol):

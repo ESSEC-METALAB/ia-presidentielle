@@ -47,6 +47,11 @@ class RefreshStatus:
     next_allowed_at: datetime | None
     last_update_at: datetime | None = None
     last_update_exit_code: int | None = None
+    # Steps of the last update that failed although the site was rebuilt: an update can
+    # end "ok" with nothing new collected or annotated, and this is where that shows.
+    last_update_failed_steps: tuple[str, ...] = ()
+    # The button's run ended with the server (a redeploy, a crash): no exit code exists.
+    interrupted: bool = False
 
     def as_json(self) -> dict[str, object]:
         def iso(moment: datetime | None) -> str | None:
@@ -60,6 +65,8 @@ class RefreshStatus:
             "nextAllowedAt": iso(self.next_allowed_at),
             "lastUpdateAt": iso(self.last_update_at),
             "lastUpdateExitCode": self.last_update_exit_code,
+            "lastUpdateFailedSteps": list(self.last_update_failed_steps),
+            "interrupted": self.interrupted,
         }
 
 
@@ -85,7 +92,7 @@ class RefreshJob:
         self._clock = clock
         self._launch = launcher
         self._process: Process | None = None
-        self._state = _read_json(state_path)
+        self._state = _interrupted(_read_json(state_path))
         self._lock = threading.Lock()  # the web server answers from several threads
 
     def start(self) -> StartOutcome:
@@ -120,6 +127,8 @@ class RefreshJob:
             next_allowed_at=self._next_allowed(),
             last_update_at=_moment(last.get("finishedAt")),
             last_update_exit_code=_code(last.get("exitCode")),
+            last_update_failed_steps=_names(last.get("failedSteps")),
+            interrupted=self._state.get("interrupted") is True,
         )
 
     def _reap(self) -> None:
@@ -142,6 +151,20 @@ class RefreshJob:
     def _save(self) -> None:
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
         self._state_path.write_text(json.dumps(self._state), encoding="utf-8")
+
+
+def _interrupted(state: dict[str, object]) -> dict[str, object]:
+    """A run the saved state shows started and never finished cannot still be ours: the
+    process ended with the previous server. Say so rather than show it running forever."""
+    if "started_at" in state and "finished_at" not in state:
+        return state | {"interrupted": True, "exit_code": None}
+    return state
+
+
+def _names(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, str))
 
 
 def _read_json(path: Path) -> dict[str, object]:
