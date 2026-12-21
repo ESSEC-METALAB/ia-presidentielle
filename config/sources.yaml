@@ -349,7 +349,6 @@ sources:
     trust_level: 2
     label: Debout la France — fil RSS
     max_items: 15
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   # --- Raphaël Glucksmann -------------------------------------------------------------
   - id: raphael-glucksmann/rss/place-publique
@@ -522,7 +521,6 @@ sources:
     url: https://www.debout-la-france.fr/projet/intelligence-artificielle/
     trust_level: 2
     label: "Debout la France — Le projet : intelligence artificielle"
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   - id: nicolas-dupont-aignan/page/discours-rentree-2026
     candidate_id: nicolas-dupont-aignan
@@ -530,7 +528,6 @@ sources:
     url: "https://www.dupontaignan.fr/actualite/liberons-la-france-%c2%b7-discours-de-rentree-de-nicolas-dupont-aignan/"
     trust_level: 1
     label: "« Libérons la France » : discours de rentrée de Nicolas Dupont-Aignan, 19 septembre 2026"
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   - id: jean-luc-melenchon/page/plan-esr
     candidate_id: jean-luc-melenchon

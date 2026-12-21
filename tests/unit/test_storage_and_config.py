@@ -18,6 +18,7 @@ from observatoire.domain.errors import ConfigurationError
 from observatoire.domain.models import (
     Candidacy,
     CandidacyStatus,
+    Candidate,
     CandidateMention,
     DocumentSegmentation,
     ExcludedPassage,
@@ -281,12 +282,29 @@ def test_the_register_shows_the_thirteen_people_of_the_editorial_list() -> None:
     shown = {c.id for c in people if c.on_register}
 
     assert shown == {
-        "bruno-retailleau", "david-lisnard", "edouard-philippe", "eric-zemmour",
-        "fabien-roussel", "francois-hollande", "francois-ruffin", "gabriel-attal",
-        "jean-luc-melenchon", "marine-le-pen", "marine-tondelier", "olivier-faure",
-        "raphael-glucksmann",
+        "bruno-retailleau", "david-lisnard", "dominique-de-villepin", "edouard-philippe",
+        "eric-zemmour", "fabien-roussel", "gabriel-attal", "jean-luc-melenchon",
+        "marine-le-pen", "natacha-polony", "nicolas-dupont-aignan", "raphael-glucksmann",
+        "teddy-riner",
     }  # fmt: skip
+    assert all(c.is_running for c in people if c.on_register)
     status = {c.id: c.candidacy.status for c in people if c.candidacy}
     assert status["francois-hollande"] == CandidacyStatus.PROSPECTIVE
     assert status["olivier-faure"] == CandidacyStatus.WITHDRAWN
     assert status["nathalie-arthaud"] == CandidacyStatus.DECLARED  # declared, not shown
+
+
+def test_someone_not_running_is_never_shown_even_when_listed() -> None:
+    person = Candidate(
+        id="camille-exemple",
+        name="Camille Exemple",
+        party="Parti Exemple",
+        shown=True,
+        candidacy=Candidacy(
+            status=CandidacyStatus.WITHDRAWN,
+            checked_on=date(2026, 12, 21),
+            sources=("https://exemple.test/retrait",),
+        ),
+    )
+
+    assert not person.on_register

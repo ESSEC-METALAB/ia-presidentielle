@@ -27,6 +27,18 @@
 # from this environment: statuses rest on search-result summaries of the sources listed,
 # and every entry is to be re-read against those pages before anything is published.
 #
+# Re-applied on 2026-12-21, restricted to people currently running (declared or
+# designated, not withdrawn): the code now refuses to show anyone else, whatever `shown`
+# says (Candidate.on_register). Statuses re-read that day against the person's own words
+# or the press (LCP, AFP); ranking from the MieuxVoter poll file, last data commit
+# 2026-12-18, 54 surveys since 2026-07-01. The thirteen: Le Pen 40, Philippe 24,
+# Lisnard 23, Mélenchon 22, Glucksmann 18, Retailleau 17.5, Attal 17, Zemmour 6,
+# Riner 5, Roussel 4.5, Villepin 4.3, Dupont-Aignan 4, Polony 2.5; then Arthaud 2.
+# No longer shown: Faure (lost the primary), Ruffin and Tondelier (withdrew), Hollande
+# (not declared; decision announced for late January 2027). People not shown are not
+# collected either; what was collected is kept. The daily `observatoire roster` step
+# flags any newer contradiction (data/reports/candidatures.md).
+#
 # Order: alphabetical by surname.
 #
 # party_short: shown next to the name on the register. family_name: only where the last
@@ -37,7 +49,7 @@
 # "Arthaud".
 candidates:
   - id: nathalie-arthaud
-    shown: false   # not among the thirteen (2026-11-06)
+    shown: false   # 14th among running candidates (2 % best), 2026-12-21
     name: Nathalie Arthaud
     party: Lutte ouvrière
     party_short: "LO"
@@ -72,13 +84,13 @@ candidates:
       status: withdrawn
       since: 2026-07-07
       checked_on: 2026-10-14
-      note: Ne se présente pas ; Marine Le Pen est candidate depuis la décision d'appel du 7 juillet 2026.
+      note: Ne se présente pas ; Marine Le Pen est candidate depuis la décision d'appel du 7 juillet 2026 et l'a désigné comme son futur Premier ministre (25 octobre).
       sources:
+        - https://lcp.fr/actualites/jordan-bardella-a-matignon-marine-le-pen-reaffirme-son-choix-les-militants-du-rn
         - https://raw.githubusercontent.com/MieuxVoter/presidentielle2027/main/candidats.csv
         - https://www.parismatch.be/actualites/monde/2026/07/07/marine-le-pen-condamnee-a-15-mois-ferme-dineligibilite-et-un-an-de-bracelet-electronique-K23HT444CZB4TK7AI7QZLWSCFA/
 
   - id: nicolas-dupont-aignan
-    shown: false   # not among the thirteen (2026-11-06)
     name: Nicolas Dupont-Aignan
     party: Debout la France
     party_short: "DLF"
@@ -86,13 +98,15 @@ candidates:
     candidacy:
       status: declared
       since: 2025-03-08
-      checked_on: 2026-10-14
+      checked_on: 2026-12-21
+      note: Le communiqué de Debout la France du 19 novembre 2026 le signe « candidat à l'élection présidentielle » ; aucune page de décembre ne le redit.
       sources:
+        - https://www.debout-la-france.fr/actualite/communique-plan-de-sauvetage-pour-notre-agriculture/
         - https://www.slate.fr/politique/election-presidentielle-2027-liste-candidats-declares-interesses-primaire-gauche-droite-extreme-lfi-rn-lr-ps-macron
         - https://www.sudradio.fr/sud-radio/presidentielle-2027-qui-sont-les-candidats-declares
 
   - id: olivier-faure
-    shown: true   # among the thirteen (2026-11-06), although no longer running
+    shown: false   # not running (2026-12-21)
     name: Olivier Faure
     party: Parti socialiste
     party_short: "PS"
@@ -100,9 +114,11 @@ candidates:
     candidacy:
       status: withdrawn
       since: 2026-10-11
-      checked_on: 2026-11-09
-      note: Battu à la primaire de la gauche sociale-démocrate du 11 octobre 2026 (14,48 %) ; soutient Raphaël Glucksmann.
+      checked_on: 2026-12-21
+      note: Deuxième de la primaire du Parti socialiste et de Place publique du 11 octobre 2026 (14,46 %) ; « Je souhaite sa victoire » (Raphaël Glucksmann), 17 octobre.
       sources:
+        - https://lcp.fr/actualites/primaire-socialiste-raphael-glucksmann-qui-l-emporte-des-le-1er-tour-designe-candidat-de
+        - https://www.lagazettefrance.fr/article/presidentielle-olivier-faure-souhaite-la-victoire-de-raphael-glucksmann
         - https://lematin.ma/monde/france-glucksmann-gagne-la-primaire-de-gauche-pour-la-presidentielle/369807
         - https://www.lagazettefrance.fr/article/victorieux-a-la-primaire-les-choses-serieuses-commencent-pour-raphael-glucksmann
 
@@ -115,23 +131,24 @@ candidates:
       status: designated
       since: 2026-10-11
       checked_on: 2026-10-14
-      note: Vainqueur de la primaire du 11 octobre 2026 (66,13 % au premier tour) ; candidat commun du Parti socialiste et de Place publique.
+      note: Vainqueur de la primaire du 11 octobre 2026 (66,17 % au premier tour) ; candidat commun du Parti socialiste et de Place publique.
       sources:
         - https://lematin.ma/monde/france-glucksmann-gagne-la-primaire-de-gauche-pour-la-presidentielle/369807
         - https://www.parismatch.be/actualites/monde/2026/10/12/largement-elu-candidat-de-la-gauche-sociale-democrate-a-la-presidentielle-francaise-raphael-glucksmann-enfarine-dans-les-rues-de-paris-video-TEQ6BAP5RZAO3H43KTQKEH52JA/
         - https://www.lagazettefrance.fr/article/victorieux-a-la-primaire-les-choses-serieuses-commencent-pour-raphael-glucksmann
 
   - id: francois-hollande
-    shown: true   # among the thirteen (2026-11-06), although not declared
+    shown: false   # not declared (2026-12-21); decision announced for late January 2027
     name: François Hollande
     party: Parti socialiste
     party_short: "PS"
     aliases: [François Hollande]
     candidacy:
       status: prospective
-      checked_on: 2026-11-09
-      note: Non déclaré ; « la réponse est au mois de décembre » (podcast de François Lenglet, TF1 Info, début novembre 2026). Testé dans 23 sondages depuis juillet, 12 % au mieux (Ifop, 25 août).
+      checked_on: 2026-12-21
+      note: « Aujourd'hui, je ne suis pas candidat à l'élection présidentielle » (17 décembre 2026) ; décision annoncée pour la fin janvier 2027.
       sources:
+        - https://lcp.fr/actualites/il-faut-qu-il-y-ait-un-rassemblement-large-francois-hollande-fixe-ses-conditions-pour
         - https://www.tf1info.fr/politique/elections/presidentielle/francois-hollande-candidat-en-2027-la-reponse-est-au-mois-de-decembre-declare-l-ancien-chef-de-l-etat-dans-le-podcast-video-de-francois-lenglet-2467706.html
         - https://raw.githubusercontent.com/MieuxVoter/presidentielle2027/main/presidentielle2027.csv
 
@@ -144,9 +161,10 @@ candidates:
     candidacy:
       status: declared
       since: 2026-07-07
-      checked_on: 2026-10-14
-      note: Candidature confirmée après la décision d'appel du 7 juillet 2026 ; pourvoi en cassation annoncé.
+      checked_on: 2026-12-21
+      note: Candidature confirmée après la décision d'appel du 7 juillet 2026, qui la laisse éligible. Le 16 décembre, la Cour de cassation a refusé de transmettre ses onze QPC ; audience sur le fond le 4 mars 2027.
       sources:
+        - https://www.leclubdesjuristes.com/en-bref/presidentielle-2027-la-cour-de-cassation-rejette-les-onze-qpc-de-marine-le-pen-19121/
         - https://www.parismatch.be/actualites/monde/2026/07/07/marine-le-pen-condamnee-a-15-mois-ferme-dineligibilite-et-un-an-de-bracelet-electronique-K23HT444CZB4TK7AI7QZLWSCFA/
         - https://www.slate.fr/politique/condamnation-appel-marine-le-pen-jugement-sans-consequences-politiques-decision-citoyens-gagnante-sequence-justice-rn-bardella-election-presidentielle-2027
 
@@ -187,6 +205,19 @@ candidates:
       sources:
         - https://raw.githubusercontent.com/MieuxVoter/presidentielle2027/main/candidats.csv
 
+  - id: natacha-polony
+    name: Natacha Polony
+    party: Parti non précisé
+    party_short: "—"
+    aliases: [Natacha Polony]
+    candidacy:
+      status: declared
+      since: 2026-10-14
+      checked_on: 2026-12-21
+      note: Candidature annoncée sur France Inter (AFP). Aucune source suivie pour l'instant.
+      sources:
+        - https://www.parismatch.be/actualites/monde/2026/10/14/france-natacha-polony-annonce-sa-candidature-a-lelection-presidentielle-OUVKQKV6MBFQZCJKLBGST2N4CY/
+
   - id: bruno-retailleau
     name: Bruno Retailleau
     party: Les Républicains
@@ -200,6 +231,19 @@ candidates:
       sources:
         - https://www.brut.media/fr/articles/retailleau-annonce-sa-candidature-a-la-presidentielle-dans-un-message-a-des-elus-lr
         - https://www.letemps.ch/articles/en-france-bruno-retailleau-annonce-sa-candidature-a-la-presidentielle
+
+  - id: teddy-riner
+    name: Teddy Riner
+    party: Parti non précisé
+    party_short: "—"
+    aliases: [Teddy Riner]
+    candidacy:
+      status: declared
+      since: 2026-11-09
+      checked_on: 2026-12-21
+      note: « Je suis candidat à l'élection présidentielle » (vidéo et entretien au Parisien). Aucune source suivie pour l'instant.
+      sources:
+        - https://lcp.fr/actualites/le-judoka-teddy-riner-annonce-sa-candidature-a-l-election-presidentielle-de-2027-444920
 
   - id: fabien-roussel
     name: Fabien Roussel
@@ -219,11 +263,15 @@ candidates:
     party: Debout !
     party_short: "Debout !"
     aliases: [Ruffin]
+    shown: false   # withdrew (2026-12-21)
     candidacy:
-      status: declared
-      checked_on: 2026-10-14
-      note: Date de déclaration non établie (2025 ou 2026 selon les sources) ; premier meeting de campagne à Lyon.
+      status: withdrawn
+      since: 2026-11-21
+      checked_on: 2026-12-21
+      note: « Face au risque du pire, je retire ma candidature » (son site, 22 novembre 2026) ; ne soutient aucun candidat.
       sources:
+        - https://lcp.fr/actualites/francois-ruffin-se-retire-de-la-presidentielle-2027-sans-soutenir-aucun-des-candidats-de
+        - https://francoisruffin.fr/presidentielle-2027-face-au-risque-du-pire-je-retire-ma-candidature/
         - https://www.lyonmag.com/article/151368/presidentielle-2027-francois-ruffin-candidat-son-premier-meeting-entretien-d-embauche-programme-a-lyon
         - https://www.slate.fr/politique/election-presidentielle-2027-comment-francois-ruffin-retrouve-marginalise-gauche-lfi-france-insoumise-melenchon-candidat
 
@@ -232,14 +280,30 @@ candidates:
     party: Les Écologistes
     party_short: "LÉ"
     aliases: [Tondelier]
+    shown: false   # withdrew (2026-12-21)
     candidacy:
-      status: declared
-      since: 2025-10-22
-      checked_on: 2026-10-14
-      note: Aucun retrait trouvé après la primaire du 11 octobre 2026 ; statut à reconfirmer.
+      status: withdrawn
+      since: 2026-12-13
+      checked_on: 2026-12-21
+      note: Retrait après le vote des adhérents des Écologistes pour une coalition avec LFI (67 %) ; soutient Jean-Luc Mélenchon. « Je quitte la course à l'Elysée, mais sûrement pas le débat présidentiel. » Son propre texte n'a pas pu être lu (page en 404).
       sources:
+        - https://www.sudradio.fr/politique/presidentielle-2027-les-ecologistes-choisissent-de-se-rallier-a-jean-luc-melenchon
+        - https://www.lagazettefrance.fr/article/tondelier-se-dit-convaincue-d-avoir-pris-la-bonne-decision-mais-met-en-garde-melenchon
         - https://www.brut.media/fr/articles/marine-tondelier-la-patronne-des-ecologistes-officiellement-candidate-a-la-presidentielle-de-2027
         - https://www.lagazettefrance.fr/article/marine-tondelier-plus-que-jamais-en-campagne-pour-2027
+
+  - id: dominique-de-villepin
+    name: Dominique de Villepin
+    party: La France humaniste
+    party_short: "LFH"
+    aliases: [Dominique de Villepin, Villepin]
+    candidacy:
+      status: declared
+      since: 2026-11-20
+      checked_on: 2026-12-21
+      note: « Je suis candidat à l'élection présidentielle de 2027. » Aucune source suivie pour l'instant.
+      sources:
+        - https://lcp.fr/index%2ephp/actualites/presidentielle-2027-dominique-de-villepin-officiellement-candidat-a-l-elysee-445372
 
   - id: eric-zemmour
     name: Éric Zemmour

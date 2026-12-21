@@ -161,19 +161,18 @@ def test_withdrawn_people_are_listed_apart_and_never_shown() -> None:
     assert register.entries == ()
 
 
-def test_the_editorial_list_decides_who_is_shown_whatever_the_candidacy() -> None:
+def test_the_editorial_list_can_leave_out_a_runner_but_never_show_a_withdrawn_person() -> None:
     store = InMemoryStore()
     _annotated(store, document(TEXT, source_id="x/rss/y", candidate_id="dominique-temoin"))
     theirs = source("x/rss/y", candidate_id="dominique-temoin")
-    kept = _withdrawn().model_copy(update={"shown": True})
-    dropped = candidate().model_copy(update={"shown": False})
+    withdrawn_but_listed = _withdrawn().model_copy(update={"shown": True})
+    running_but_left_out = candidate().model_copy(update={"shown": False})
 
-    register = _build(store, [dropped, kept], [FEED, theirs])
+    register = _build(store, [running_but_left_out, withdrawn_but_listed], [FEED, theirs])
 
-    assert [c.candidate.id for c in register.candidates] == ["dominique-temoin"]
-    assert [c.id for c in register.left_out] == ["camille-exemple"]
-    (entry,) = register.entries
-    assert entry.document.candidate_id == "dominique-temoin"
+    assert register.candidates == ()
+    assert [c.id for c in register.left_out] == ["camille-exemple", "dominique-temoin"]
+    assert register.entries == ()
 
 
 def test_a_person_without_an_enabled_source_is_not_monitored() -> None:

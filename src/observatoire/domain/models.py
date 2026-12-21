@@ -80,8 +80,11 @@ class Candidate(_Frozen):
 
     @property
     def on_register(self) -> bool:
-        """Shown on the public register: the editorial list, else whoever is running."""
-        return self.is_running if self.shown is None else self.shown
+        """Shown on the public register: running, and on the editorial list when there is
+        one. Someone who has withdrawn, or never declared, is never shown, whatever
+        `shown` says (decided on 2026-12-21: the register covers the candidates actually
+        in the election). Their stored texts are kept."""
+        return self.is_running and self.shown is not False
 
 
 class Source(_Frozen):
