@@ -353,9 +353,14 @@ def _collect(args: argparse.Namespace, settings: Settings, registry: Registry) -
         report = use_case.run(sources, run_id=_run_id("collect", clock), since=since)
         usage.flush(repository)
     _print_report(report)
-    # Some sources down is a normal morning; all of them down is an outage worth a non-zero
-    # exit (no network, proxy, DNS), so the daily summary says ÉCHEC rather than ok.
-    return 1 if report.outcomes and len(report.failed_sources) == len(report.outcomes) else 0
+    # Some sources down is a normal morning. All of them down (no network, proxy, DNS), or
+    # every source of one kind (an expired Apify or YouTube key), is an outage worth a
+    # non-zero exit, so the daily summary says ÉCHEC rather than ok.
+    down = report.kinds_down({s.id: s.kind for s in sources})
+    if down:
+        print(f"  EN PANNE : toutes les sources de type {', '.join(down)} ont échoué")
+    everything = bool(report.outcomes) and len(report.failed_sources) == len(report.outcomes)
+    return 1 if down or everything else 0
 
 
 def _import_legacy(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:

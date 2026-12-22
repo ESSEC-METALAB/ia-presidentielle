@@ -5,6 +5,7 @@ DimensionScore, once docs/methodology.md settles what a score is, if ever (the r
 prototype publishes no score).
 """
 
+from collections.abc import Mapping
 from datetime import date
 from enum import IntEnum, StrEnum
 from typing import Literal
@@ -217,6 +218,17 @@ class CollectionReport(_Frozen):
     @property
     def failed_sources(self) -> tuple[str, ...]:
         return tuple(o.source_id for o in self.outcomes if o.status == "failed")
+
+    def kinds_down(self, kind_of: Mapping[str, str], *, at_least: int = 3) -> tuple[str, ...]:
+        """Kinds of source (`kind_of`: source id -> kind) that failed as a whole: what an
+        expired key or a blocked service looks like. Under `at_least` sources, a kind
+        failing is one site down, a normal morning."""
+        statuses: dict[str, list[str]] = {}
+        for outcome in self.outcomes:
+            statuses.setdefault(kind_of.get(outcome.source_id, "?"), []).append(outcome.status)
+        return tuple(
+            sorted(k for k, s in statuses.items() if len(s) >= at_least and set(s) == {"failed"})
+        )
 
 
 class CandidateMention(_Frozen):
