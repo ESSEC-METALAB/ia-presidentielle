@@ -6,6 +6,29 @@
 roster:
   url: https://raw.githubusercontent.com/MieuxVoter/presidentielle2027/main/candidats.csv
   label: "MieuxVoter, presidentielle2027 (données communautaires, candidats.csv)"
+  id: mieuxvoter
+  confidence: aggregator
+
+# Candidacies over time (`observatoire roster`, domain/roster.py). Every source's word on
+# a candidacy is stored with the day it was first and last seen, never overwritten. The
+# register shows the editors' record (config/candidates.yaml); when a source at or above
+# `alert_from` contradicts it with something newer, the site says so, marked unverified,
+# until an editor updates the record. Confidence, weakest first: pattern, press,
+# aggregator, party, own_words, editorial, official (the Conseil constitutionnel's list,
+# which overrides the record).
+candidacy:
+  alert_from: aggregator
+  # Searched in the candidates' own texts. A match is a lead for the note, never shown:
+  # the sentence may be conditional, quoted, or about another election.
+  own_words:
+    withdrawn:
+      - "\\bje (?:retire|suspends) ma candidature\\b"
+      - "\\bje (?:ne serai pas|ne suis plus) candidate?\\b"
+      - "\\bje renonce (?:à ma candidature|à être candidate?)\\b"
+      - "\\bje me retire de (?:la course|l['’]élection présidentielle|la présidentielle)\\b"
+    declared:
+      - "\\bj['’]annonce (?:ma candidature|que je suis candidate?)\\b"
+      - "\\bje suis candidate? (?:à|a) (?:l['’]élection présidentielle|la présidentielle)\\b"
 
 # Subjects that are not axes yet, counted in the passages that pass the AI prefilter.
 # When one reaches `topic_threshold` passages from at least `topic_min_candidates`

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from observatoire.domain.annotation import Dimension
 from observatoire.domain.errors import ConfigurationError
 from observatoire.domain.models import Candidate, Source, TrustLevel
+from observatoire.domain.positions import PositionRules
 from observatoire.domain.scoring import ScoreScale
 from observatoire.domain.watch import WatchedTopic
 from observatoire.services.ai_relevance import RelevanceSettings
@@ -174,9 +175,20 @@ class ScoringSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    aggregation: Literal["mean"] = "mean"
+    # document_mean: the mean of each document's mean (domain/positions.py).
+    aggregation: Literal["document_mean"] = "document_mean"
     min_statements: int = Field(default=3, ge=1)
+    min_documents: int = Field(default=2, ge=1)
+    min_topics: int = Field(default=2, ge=1)
     scales: tuple[ScoreScale, ...] = ()
+
+    @property
+    def rules(self) -> PositionRules:
+        return PositionRules(
+            min_statements=self.min_statements,
+            min_documents=self.min_documents,
+            min_topics=self.min_topics,
+        )
 
 
 class TaxonomySettings(BaseModel):
@@ -199,6 +211,32 @@ class RosterSettings(BaseModel):
 
     url: str = Field(pattern=r"^https://")
     label: str
+    id: str = Field(default="mieuxvoter", pattern=r"^[a-z0-9-]+$")
+    # How much its word weighs on a candidacy (domain/roster.py, Confidence).
+    confidence: Literal["press", "aggregator", "party", "own_words", "official"] = "aggregator"
+
+
+class CandidacyWatchSettings(BaseModel):
+    """config/watch.yaml `candidacy`: when an outside word on a candidacy reaches the site."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    # Contradictions from sources at or above this confidence are shown on the site,
+    # marked unverified; below it, they go to the editors' note only.
+    alert_from: Literal["press", "aggregator", "party", "own_words", "official"] = "aggregator"
+    # Phrases searched in the candidates' own texts (tier 1): leads, never shown.
+    own_words: dict[Literal["declared", "withdrawn"], tuple[str, ...]] = Field(default_factory=dict)
+
+    @field_validator("own_words")
+    @classmethod
+    def _own_words_compile(cls, patterns: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        for status, found in patterns.items():
+            for pattern in found:
+                try:
+                    re.compile(pattern)
+                except re.error as error:
+                    raise ValueError(f"{status}: {pattern!r}: {error}") from error
+        return patterns
 
 
 class WatchSettings(BaseModel):
@@ -207,6 +245,7 @@ class WatchSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     roster: RosterSettings
+    candidacy: CandidacyWatchSettings = CandidacyWatchSettings()
     topic_threshold: int = Field(ge=1)
     topic_min_candidates: int = Field(default=1, ge=1)
     topics: tuple[WatchedTopic, ...] = ()

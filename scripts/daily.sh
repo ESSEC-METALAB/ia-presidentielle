@@ -45,6 +45,8 @@ fi
 trap release_lock EXIT
 
 declare -a SUMMARY=()
+declare -a FAILED=()
+STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
 step() {  # step NAME COMMAND...: run, time and record one step without stopping the run
     local name=$1 start=$SECONDS status
     shift
@@ -53,6 +55,7 @@ step() {  # step NAME COMMAND...: run, time and record one step without stopping
     "$@"
     status=$?
     SUMMARY+=("$(printf '%-14s %-6s %4ss' "$name" "$([[ $status -eq 0 ]] && echo ok || echo ÉCHEC)" $((SECONDS - start)))")
+    [[ $status -eq 0 ]] || FAILED+=("$name")
     return $status
 }
 
@@ -101,6 +104,8 @@ step segment obs segment
 step annotate annotate
 [[ "$(env_value LLM_PROVIDER fake)" == "mistral" ]] && step frame obs frame
 [[ "$(env_value LLM_PROVIDER fake)" == "mistral" ]] && step score obs score
+# Candidacies before the register: who is running, from every source kept over time.
+step roster obs roster --out data/reports/candidatures.md
 step watch obs watch --out data/reports/veille.md
 step register obs register --out data/site
 SITE=$?
@@ -115,6 +120,11 @@ printf '  %s\n' "${SUMMARY[@]}"
 echo "  site : data/site/index.html — veille : data/reports/veille.md — journal : $LOG"
 # When the register was last updated, whoever asked (schedule or the site's button): the
 # date the site shows next to its "Actualiser" button (`observatoire web`).
-printf '{"finishedAt": "%s", "exitCode": %d}\n' "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" \
-    $((SITE == 0 ? 0 : 1)) >data/last-update.json
+# failedSteps: what went wrong although the site was rebuilt (/api/status shows it).
+failed_json=$(printf '"%s",' "${FAILED[@]+"${FAILED[@]}"}")
+failed_json="[${failed_json%,}]"
+[[ "$failed_json" == '[""]' ]] && failed_json="[]"
+printf '{"startedAt": "%s", "finishedAt": "%s", "exitCode": %d, "failedSteps": %s}\n' \
+    "$STARTED_AT" "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" $((SITE == 0 ? 0 : 1)) "$failed_json" \
+    >data/last-update.json
 exit $((SITE == 0 ? 0 : 1))

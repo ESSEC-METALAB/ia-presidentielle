@@ -36,6 +36,9 @@ social:
 # through Apify (the `social` cap and timeout apply), each transcript checked by Mistral
 # (one person speaking alone, the candidate) before it is kept
 # (src/observatoire/adapters/sources/youtube_reader.py).
+# Not `trust_confirmed` (changed on 2026-12-21): a channel being the candidate's does not
+# make every word in its videos theirs; the speech check reads a sample of each
+# transcript, not all of it. The site therefore marks these statements "non confirmé".
 youtube:
   lookback_days: 3
   daily_max_items: 5
@@ -339,9 +342,9 @@ sources:
     trust_level: 2
     label: Lutte ouvrière — fil RSS
     max_items: 15
+    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   # --- Nicolas Dupont-Aignan ----------------------------------------------------------
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
   - id: nicolas-dupont-aignan/rss/debout-la-france
     candidate_id: nicolas-dupont-aignan
     kind: rss
@@ -351,7 +354,6 @@ sources:
     max_items: 15
 
   # --- Raphaël Glucksmann -------------------------------------------------------------
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
   - id: raphael-glucksmann/rss/place-publique
     candidate_id: raphael-glucksmann
     kind: rss
@@ -522,7 +524,6 @@ sources:
     url: https://www.debout-la-france.fr/projet/intelligence-artificielle/
     trust_level: 2
     label: "Debout la France — Le projet : intelligence artificielle"
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   - id: nicolas-dupont-aignan/page/discours-rentree-2026
     candidate_id: nicolas-dupont-aignan
@@ -530,7 +531,6 @@ sources:
     url: "https://www.dupontaignan.fr/actualite/liberons-la-france-%c2%b7-discours-de-rentree-de-nicolas-dupont-aignan/"
     trust_level: 1
     label: "« Libérons la France » : discours de rentrée de Nicolas Dupont-Aignan, 19 septembre 2026"
-    enabled: false   # not shown on the register since 2026-11-06 (config/candidates.yaml)
 
   - id: jean-luc-melenchon/page/plan-esr
     candidate_id: jean-luc-melenchon
@@ -985,7 +985,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@marinelepenofficiel"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "Marine Le Pen sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCU3z3px1_RCqYBwrs8LJVWg"}
@@ -995,7 +994,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@jlmelenchon"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "Jean-Luc Mélenchon sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCk-_PEY3iC6DIGJKuoEe9bw"}
@@ -1005,7 +1003,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@ericzemmouroff"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "Éric Zemmour sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCjTbZBXEw-gplUAnMXLYHpg"}
@@ -1015,7 +1012,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@francois_ruffin"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "François Ruffin sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCIQGSp79vVch0vO3Efqif_w"}
@@ -1025,7 +1021,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@bruno_retailleau"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "Bruno Retailleau sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCRkuLQabW1hsihpZuHJSbEA"}
@@ -1035,7 +1030,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@edouardphilippe"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "Édouard Philippe sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCoDttl6w1T-Stuw_pvNOvLA"}
@@ -1045,7 +1039,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@gabriel_attal"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "Gabriel Attal sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCOcDPuYTuxoRBtfmTBXtqBA"}
@@ -1055,7 +1048,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@raphaelglucksmann1"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "Raphaël Glucksmann sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UCyVYj4HdtEbcMngyD6_OLzg"}
@@ -1065,7 +1057,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@david_lisnard"
     trust_level: 1
-    trust_confirmed: true   # a speech on video, checked to be theirs alone: the speaker is seen
     label: "David Lisnard sur YouTube (discours ; entretiens exclus)"
     max_items: 150
     options: {channel: "UC2XZY-bjIEmyLZ9MPJQytZg"}
@@ -1082,7 +1073,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@pcf-particommunistefrancais"
     trust_level: 1
-    trust_confirmed: true   # the party publishes it; checked to be the candidate speaking alone
     label: "Fabien Roussel sur la chaîne YouTube du PCF (discours ; entretiens exclus)"
     max_items: 60
     options: {channel: "UCSwPcnzaMTuDcTgjRiJvZnw", match: "Roussel"}
@@ -1092,7 +1082,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@partisocialiste"
     trust_level: 1
-    trust_confirmed: true   # the party publishes it; checked to be the candidate speaking alone
     label: "Olivier Faure sur la chaîne YouTube du Parti socialiste (discours ; entretiens exclus)"
     max_items: 60
     options: {channel: "UCo7xGEOV-RfxOAxRfhlR3Ww", match: "Faure|Premier secr[ée]taire"}
@@ -1102,7 +1091,6 @@ sources:
     kind: youtube
     url: "https://www.youtube.com/@lesecologistesfr"
     trust_level: 1
-    trust_confirmed: true   # the party publishes it; checked to be the candidate speaking alone
     label: "Marine Tondelier sur la chaîne YouTube des Écologistes (discours ; entretiens exclus)"
     max_items: 60
     options: {channel: "UCB8Q3N-nvX1YlMUL7Zl_16w", match: "Tondelier"}

@@ -19,11 +19,17 @@ class RegisterCandidate(_Frozen):
     # Disabled sources whose stored texts are still on the register: no longer read,
     # but what they gave is shown, so they are listed too.
     stopped: tuple[Source, ...] = ()
+    # A broadcast where this person speaks has been read.
+    heard: bool = False
 
     @property
     def monitored(self) -> bool:
-        """False: *non suivi*, which is not *aucune position identifiée*."""
-        return bool(self.sources)
+        """False: *non suivi*, which is not *aucune position identifiée*.
+
+        The media channels are watched for everyone: until one of them has given a text,
+        a person with no source of their own has not been read at all, and the site must
+        not present that silence as theirs."""
+        return self.heard or any(s.kind != "media" for s in self.sources)
 
 
 class RegisterEntry(_Frozen):

@@ -197,3 +197,26 @@ def test_posting_elsewhere_is_not_found(server: tuple[HTTPConnection, FakeLaunch
     status, _, _ = _call(server[0], "POST", "/index.html")
 
     assert status == 404
+
+
+def test_a_run_the_previous_server_never_finished_reads_interrupted(tmp_path: Path) -> None:
+    (tmp_path / "refresh.json").write_text(f'{{"started_at": "{T0.isoformat()}"}}', "utf-8")
+
+    status = _job(tmp_path, FakeLauncher(), FrozenClock()).status()
+
+    assert (status.running, status.interrupted, status.exit_code) == (False, True, None)
+
+
+def test_steps_that_failed_although_the_site_was_rebuilt_are_reported(tmp_path: Path) -> None:
+    job = _job_with_last_update(
+        tmp_path,
+        '{"finishedAt": "2026-11-05T07:04:12+00:00", "exitCode": 0,'
+        ' "failedSteps": ["collect", "annotate"]}',
+    )
+
+    body = job.status().as_json()
+
+    assert (body["lastUpdateExitCode"], body["lastUpdateFailedSteps"]) == (
+        0,
+        ["collect", "annotate"],
+    )

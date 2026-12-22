@@ -227,13 +227,44 @@ def test_a_debate_is_heard_once_and_each_candidate_gets_their_voice(tmp_path: Pa
 
 
 def test_a_voice_named_on_evidence_not_in_the_transcript_is_unsure() -> None:
-    turns = [VoiceTurn(speaker="s1", start=0, end=9, text="Bonjour Camille Exemple.")]
+    turns = [
+        VoiceTurn(speaker="s1", start=0, end=9, text="Bonjour Camille Exemple."),
+        VoiceTurn(speaker="s2", start=9, end=20, text="Merci de me recevoir."),
+    ]
     names = [
         VoiceName(speaker_id="s1", who="camille-exemple", sure=True, evidence="Bonsoir madame"),
         VoiceName(speaker_id="s2", who="dominique-autre", sure=True, evidence="Bonjour Camille"),
     ]
 
     assert [n.sure for n in checked(names, turns)] == [False, True]
+
+
+def test_a_name_said_elsewhere_in_the_programme_is_no_evidence_for_a_voice() -> None:
+    turns = [
+        VoiceTurn(speaker="s1", start=0, end=9, text="Camille Exemple propose une taxe."),
+        VoiceTurn(speaker="s3", start=9, end=20, text="Je ne suis pas d'accord."),
+        VoiceTurn(speaker="s1", start=20, end=30, text="Passons à l'invité suivant."),
+        VoiceTurn(speaker="s2", start=30, end=40, text="Bonsoir à tous."),
+    ]
+    names = [
+        VoiceName(speaker_id="s2", who="camille-exemple", sure=True, evidence="Camille Exemple"),
+    ]
+
+    assert not checked(names, turns)[0].sure
+
+
+def test_a_voice_can_be_named_by_the_turn_just_before_it_or_its_own() -> None:
+    turns = [
+        VoiceTurn(speaker="s1", start=0, end=9, text="Camille Exemple, bonsoir."),
+        VoiceTurn(speaker="s2", start=9, end=20, text="Bonsoir."),
+        VoiceTurn(speaker="s3", start=20, end=30, text="Moi, Dominique Autre, je pense que…"),
+    ]
+    names = [
+        VoiceName(speaker_id="s2", who="camille-exemple", sure=True, evidence="Camille Exemple"),
+        VoiceName(speaker_id="s3", who="dominique-autre", sure=True, evidence="Dominique Autre"),
+    ]
+
+    assert [n.sure for n in checked(names, turns)] == [True, True]
 
 
 def test_one_candidate_on_two_sure_voices_is_unsure() -> None:

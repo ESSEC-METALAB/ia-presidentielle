@@ -498,17 +498,32 @@ def _words(text: str) -> str:
 
 
 def checked(names: Sequence[VoiceName], turns: Sequence[VoiceTurn]) -> list[VoiceName]:
-    """A candidate stands only on evidence found in the transcript, and on one voice:
-    otherwise the answer becomes unsure."""
-    said = _words(" ".join(t.text for t in turns))
+    """A candidate stands only on evidence found where it can speak for that voice, and
+    on one voice: otherwise the answer becomes unsure.
+
+    Where: the voice's own turns (« je suis Camille Exemple, candidate… ») or the turn
+    just before one of them (« Camille Exemple, bonsoir »). A name said anywhere else in
+    the programme says only that the person was mentioned, not which voice is theirs."""
     sure = Counter(n.who for n in names if n.sure)
     out = []
     for n in names:
-        found = bool(_words(n.evidence)) and _words(n.evidence) in said
+        found = bool(_words(n.evidence)) and _words(n.evidence) in _around(n.speaker_id, turns)
         if n.sure and (not found or sure[n.who] > 1):
             n = n.model_copy(update={"sure": False})
         out.append(n)
     return out
+
+
+def _around(speaker: str, turns: Sequence[VoiceTurn]) -> str:
+    """The voice's turns and the turn before each: where evidence of who it is can be."""
+    kept: list[str] = []
+    for i, turn in enumerate(turns):
+        if turn.speaker != speaker:
+            continue
+        if i > 0 and turns[i - 1].speaker != speaker:
+            kept.append(turns[i - 1].text)
+        kept.append(turn.text)
+    return _words(" ".join(kept))
 
 
 def words_of(hearing: Hearing, candidate: str) -> str:

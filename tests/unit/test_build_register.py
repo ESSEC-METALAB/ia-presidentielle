@@ -16,7 +16,7 @@ from observatoire.domain.models import (
     Source,
     TrustLevel,
 )
-from observatoire.domain.register import Register
+from observatoire.domain.register import Register, RegisterCandidate
 from observatoire.services.ai_relevance import RelevanceSettings, TermRelevanceFilter
 from observatoire.services.dedup import content_hash
 from support import FrozenClock, InMemoryStore, candidate, document, source
@@ -161,19 +161,18 @@ def test_withdrawn_people_are_listed_apart_and_never_shown() -> None:
     assert register.entries == ()
 
 
-def test_the_editorial_list_decides_who_is_shown_whatever_the_candidacy() -> None:
+def test_the_editorial_list_can_leave_out_a_runner_but_never_show_a_withdrawn_person() -> None:
     store = InMemoryStore()
     _annotated(store, document(TEXT, source_id="x/rss/y", candidate_id="dominique-temoin"))
     theirs = source("x/rss/y", candidate_id="dominique-temoin")
-    kept = _withdrawn().model_copy(update={"shown": True})
-    dropped = candidate().model_copy(update={"shown": False})
+    withdrawn_but_listed = _withdrawn().model_copy(update={"shown": True})
+    running_but_left_out = candidate().model_copy(update={"shown": False})
 
-    register = _build(store, [dropped, kept], [FEED, theirs])
+    register = _build(store, [running_but_left_out, withdrawn_but_listed], [FEED, theirs])
 
-    assert [c.candidate.id for c in register.candidates] == ["dominique-temoin"]
-    assert [c.id for c in register.left_out] == ["camille-exemple"]
-    (entry,) = register.entries
-    assert entry.document.candidate_id == "dominique-temoin"
+    assert register.candidates == ()
+    assert [c.id for c in register.left_out] == ["camille-exemple", "dominique-temoin"]
+    assert register.entries == ()
 
 
 def test_a_person_without_an_enabled_source_is_not_monitored() -> None:
@@ -181,6 +180,15 @@ def test_a_person_without_an_enabled_source_is_not_monitored() -> None:
 
     monitored = {c.candidate.id: c.monitored for c in register.candidates}
     assert monitored == {"camille-exemple": True, "x-y": False}
+
+
+def test_media_channels_alone_do_not_make_a_person_monitored_until_one_is_read() -> None:
+    channel = FEED.model_copy(update={"kind": "media"})
+    waiting = RegisterCandidate(candidate=candidate(), sources=(channel,))
+
+    assert not waiting.monitored
+    assert waiting.model_copy(update={"heard": True}).monitored
+    assert RegisterCandidate(candidate=candidate(), sources=(channel, FEED)).monitored
 
 
 def test_press_never_becomes_a_statement() -> None:
@@ -292,11 +300,25 @@ def test_the_automatic_annotator_fills_what_the_verified_edition_does_not_cover(
 
     register = _build(store, [candidate()], [FEED], verified=("edition",))
 
-    assert sorted((e.annotator_version, e.verified) for e in register.entries) == [
-        ("daily", False),
-        ("edition", True),
-    ]
+    # Both passages are annotated, each by its own annotator; the quote they share is
+    # one statement, shown from the verified edition.
     assert register.annotators == ("edition", "daily")
+    assert [(e.annotator_version, e.verified) for e in register.entries] == [("edition", True)]
+
+
+def test_the_same_quote_posted_on_several_channels_is_one_statement() -> None:
+    store = InMemoryStore()
+    social = source("camille-exemple/social/x", kind="social", trust_level=TrustLevel.OWN_WORDS)
+    _annotated(store, document(TEXT))  # the party's feed
+    _annotated(
+        store,
+        document(f"{TEXT} Repost.", source_id=social.id, trust_level=TrustLevel.OWN_WORDS),
+    )
+
+    register = _build(store, [candidate()], [FEED, social])
+
+    (entry,) = register.entries
+    assert entry.source.id == social.id  # the candidate's own words before the party's
 
 
 def test_an_ai_passage_nobody_annotated_is_pending_for_its_candidate() -> None:

@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from observatoire.adapters.llm.recorded_llm_client import (
     load_answers,
 )
 from observatoire.adapters.llm.voxtral_diarizer import VoxtralDiarizer
+from observatoire.adapters.reporting.candidacy_note import render_candidacy_note
 from observatoire.adapters.reporting.corpus_html_renderer import CorpusHtmlRenderer
 from observatoire.adapters.reporting.register_data_script import RegisterDataScript
 from observatoire.adapters.reporting.static_site import write_site
@@ -41,7 +43,9 @@ from observatoire.adapters.sources.http_client import PoliteHttpClient, robots_f
 from observatoire.adapters.sources.legacy_pipeline_reader import LEGACY_KINDS, LegacyPipelineReader
 from observatoire.adapters.sources.media_reader import AudioRuns, HearingCache, MediaReader
 from observatoire.adapters.sources.mieuxvoter_roster import MieuxVoterRoster
+from observatoire.adapters.sources.own_words_signals import OwnWordsSignals
 from observatoire.adapters.sources.pdf_reader import PdfReader
+from observatoire.adapters.sources.roster_list_signals import RosterListSignals
 from observatoire.adapters.sources.rss_reader import RssReader
 from observatoire.adapters.sources.social_reader import SocialReader
 from observatoire.adapters.sources.transcript_reader import TranscriptReader
@@ -63,11 +67,13 @@ from observatoire.adapters.web.refresh_job import RefreshJob
 from observatoire.adapters.web.server import serve
 from observatoire.application.annotate_documents import AnnotateDocuments
 from observatoire.application.build_register import BuildRegister
+from observatoire.application.check_consistency import CheckConsistency
 from observatoire.application.collect_daily import CollectDaily
 from observatoire.application.frame_statements import FrameStatements, FramingReport
 from observatoire.application.inspect_corpus import InspectCorpus
 from observatoire.application.score_statements import ScoreStatements
 from observatoire.application.segment_documents import SegmentDocuments
+from observatoire.application.track_roster import TrackRoster, resolve_all
 from observatoire.application.watch_changes import WatchChanges
 from observatoire.config.registry import (
     CrawlerSettings,
@@ -79,8 +85,15 @@ from observatoire.config.registry import (
 from observatoire.config.settings import Settings
 from observatoire.domain.annotation import AnnotationReport
 from observatoire.domain.errors import ConfigurationError
-from observatoire.domain.models import CollectionReport, RawDocument, SegmentationReport, Source
+from observatoire.domain.models import (
+    CandidacyStatus,
+    CollectionReport,
+    RawDocument,
+    SegmentationReport,
+    Source,
+)
 from observatoire.domain.ports import (
+    CandidacySignals,
     Clock,
     Diarizer,
     LLMClient,
@@ -88,6 +101,8 @@ from observatoire.domain.ports import (
     SpeechCheck,
     VoiceNamer,
 )
+from observatoire.domain.register import Register
+from observatoire.domain.roster import Confidence
 from observatoire.domain.watch import needs_review
 from observatoire.observability.logging import configure_logging
 from observatoire.observability.usage_tracker import BufferedUsage, UsageRecordingClient
@@ -197,6 +212,14 @@ def _parser() -> argparse.ArgumentParser:
     score.add_argument("--limit", type=int, help="nombre maximal de déclarations envoyées")
     score.add_argument("--workers", type=int, default=24, help="appels au modèle en parallèle")
     score.set_defaults(handler=_score)
+    consistency = commands.add_parser(
+        "consistency",
+        help="renote un échantillon de déclarations publiées et compare, sans rien enregistrer",
+    )
+    consistency.add_argument("--sample", type=int, default=200, help="déclarations renotées")
+    consistency.add_argument("--seed", type=int, default=2027, help="tirage reproductible")
+    consistency.add_argument("--workers", type=int, default=8, help="appels au modèle en parallèle")
+    consistency.set_defaults(handler=_consistency)
     register = commands.add_parser("register", help="construit le site du registre public")
     register.add_argument("--out", type=Path, default=Path("data/site"))
     register.add_argument("--template", type=Path, default=Path("web/registre"))
@@ -206,6 +229,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     watch.add_argument("--out", type=Path, default=Path("data/reports/veille.md"))
     watch.set_defaults(handler=_watch)
+    roster = commands.add_parser(
+        "roster", help="candidatures : lit les sources, garde l'historique, signale les écarts"
+    )
+    roster.add_argument("--out", type=Path, default=Path("data/reports/candidatures.md"))
+    roster.set_defaults(handler=_roster)
     usage = commands.add_parser("usage", help="tokens consommés par étape et par modèle")
     usage.set_defaults(handler=_usage)
     _add_web(commands)
@@ -265,7 +293,10 @@ def _add_annotate(commands: "argparse._SubParsersAction[argparse.ArgumentParser]
 
 
 def _collect(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
-    sources = _selected(registry.sources, args.source_ids)
+    # Only the people the register shows: someone who withdrew or never declared is no
+    # longer read (their stored texts stay). config/candidates.yaml brings them back.
+    shown = {c.id for c in registry.candidates if c.on_register}
+    sources = _selected([s for s in registry.sources if s.candidate_id in shown], args.source_ids)
     if sources is None:
         print(f"Source inconnue ou désactivée parmi : {args.source_ids}", file=sys.stderr)
         return 2
@@ -322,9 +353,14 @@ def _collect(args: argparse.Namespace, settings: Settings, registry: Registry) -
         report = use_case.run(sources, run_id=_run_id("collect", clock), since=since)
         usage.flush(repository)
     _print_report(report)
-    # Some sources down is a normal morning; all of them down is an outage worth a non-zero
-    # exit (no network, proxy, DNS), so the daily summary says ÉCHEC rather than ok.
-    return 1 if report.outcomes and len(report.failed_sources) == len(report.outcomes) else 0
+    # Some sources down is a normal morning. All of them down (no network, proxy, DNS), or
+    # every source of one kind (an expired Apify or YouTube key), is an outage worth a
+    # non-zero exit, so the daily summary says ÉCHEC rather than ok.
+    down = report.kinds_down({s.id: s.kind for s in sources})
+    if down:
+        print(f"  EN PANNE : toutes les sources de type {', '.join(down)} ont échoué")
+    everything = bool(report.outcomes) and len(report.failed_sources) == len(report.outcomes)
+    return 1 if down or everything else 0
 
 
 def _import_legacy(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
@@ -421,7 +457,13 @@ def _annotate(args: argparse.Namespace, settings: Settings, registry: Registry) 
         lines = client.lines()
         args.batch_out.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
         print(f"{len(lines)} requête(s) écrite(s) dans {args.batch_out}")
-    return 0
+    # Passages with no usable answer are retried tomorrow, but today's run must not read
+    # "ok": an expired key fails every passage, and this is the only place it shows.
+    # Only a live model can fail: a batch defers every passage on purpose, and a passage
+    # with no recorded answer waits, by design. The first start of a server replays
+    # recorded answers and builds the site only if this returns 0.
+    live = (args.llm or settings.llm_provider) == "mistral"
+    return 1 if live and report.failed else 0
 
 
 def _frame(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
@@ -463,10 +505,34 @@ def _frame(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
         )
         usage.flush(repository)
     _print_framing(report)
-    return 0
+    return 1 if report.failed else 0
 
 
 def _score(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    return _with_scorer(args, settings, registry, step="score", then=_score_all)
+
+
+def _consistency(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    return _with_scorer(args, settings, registry, step="consistency", then=_check_consistency)
+
+
+@dataclass(frozen=True)
+class _Scoring:
+    registry: Registry
+    register: Register
+    scorer: LLMScorer
+    repository: SqliteRepository
+
+
+def _with_scorer(
+    args: argparse.Namespace,
+    settings: Settings,
+    registry: Registry,
+    *,
+    step: str,
+    then: Callable[[argparse.Namespace, _Scoring], int],
+) -> int:
+    """The published register and the configured scorer, for `score` and `consistency`."""
     if settings.llm_provider != "mistral" or not settings.mistral_model:
         print("Notation : LLM_PROVIDER=mistral et MISTRAL_MODEL requis (.env)", file=sys.stderr)
         return 2
@@ -499,17 +565,26 @@ def _score(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
         client = MistralClient(
             http, api_key=settings.mistral_api_key.get_secret_value(), model=settings.mistral_model
         )
-        scales = registry.scoring.scales
-        scorer = LLMScorer(UsageRecordingClient(client, usage, clock, "score"), scales)
-        report = ScoreStatements(
-            scorer, repository, clock, scales=[s.id for s in scales], workers=args.workers
-        ).run(
-            register.entries,
-            {c.id: c.name for c in registry.candidates},
-            {d.id: d.label_en for d in registry.taxonomy.dimensions},
-            limit=args.limit,
+        scorer = LLMScorer(
+            UsageRecordingClient(client, usage, clock, step), registry.scoring.scales
         )
-        usage.flush(repository)
+        try:
+            return then(args, _Scoring(registry, register, scorer, repository))
+        finally:
+            usage.flush(repository)
+
+
+def _score_all(args: argparse.Namespace, run: _Scoring) -> int:
+    registry, register, scorer = run.registry, run.register, run.scorer
+    scales = registry.scoring.scales
+    report = ScoreStatements(
+        scorer, run.repository, SystemClock(), scales=[s.id for s in scales], workers=args.workers
+    ).run(
+        register.entries,
+        {c.id: c.name for c in registry.candidates},
+        {d.id: d.label_en for d in registry.taxonomy.dimensions},
+        limit=args.limit,
+    )
     print(f"Notation {report.scorer_version}")
     print(
         f"  {report.statements} déclaration(s), {report.already_scored} déjà notée(s),"
@@ -518,7 +593,32 @@ def _score(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
     )
     for scale, count in sorted(report.kept.items()):
         print(f"    {scale:14} {count} score(s) gardé(s), {report.dropped.get(scale, 0)} écarté(s)")
-    return 0
+    return 1 if report.failed else 0
+
+
+def _check_consistency(args: argparse.Namespace, run: _Scoring) -> int:
+    """Nothing is saved but the usage: the published scores stay as they are."""
+    registry, register, scorer = run.registry, run.register, run.scorer
+    report = CheckConsistency(
+        scorer, SystemClock(), scales=[s.id for s in registry.scoring.scales], workers=args.workers
+    ).run(
+        register.entries,
+        {c.id: c.name for c in registry.candidates},
+        {d.id: d.label_en for d in registry.taxonomy.dimensions},
+        sample=args.sample,
+        seed=args.seed,
+    )
+    print(f"Constance de la notation {report.scorer_version}")
+    print(f"  {report.sampled} déclaration(s) renotée(s), {report.failed} sans réponse")
+    head = f"{'échelle':14} {'comparées':>9} {'identiques':>10} {'±1 point':>9}"
+    print(f"    {head} {'écart moyen':>12}")
+    for scale, found in report.scales.items():
+        print(
+            f"    {scale:14} {found.compared:>9} {found.exact_share:>10.0%}"
+            f" {found.within_one_share:>9.0%} {found.mean_gap:>12.2f}"
+            + (f"   ({found.only_once} notée(s) une seule fois)" if found.only_once else "")
+        )
+    return 1 if report.failed else 0
 
 
 def _print_framing(report: FramingReport) -> None:
@@ -581,7 +681,13 @@ def _register(args: argparse.Namespace, settings: Settings, registry: Registry) 
             framings=repository.list_framings(),
             scores=repository.list_scores(),
         )
-    script = RegisterDataScript(registry.scoring.scales, registry.scoring.min_statements)
+        roster = resolve_all(repository, registry.candidates, alert_from=_alert_from(registry))
+    script = RegisterDataScript(
+        registry.scoring.scales,
+        registry.scoring.min_statements,
+        candidacies=roster.states,
+        rules=registry.scoring.rules,
+    )
     page = write_site(args.template, args.out, script.render(register))
     tracked = sum(1 for c in register.candidates if c.monitored)
     verified = sum(1 for e in register.entries if e.verified)
@@ -642,6 +748,59 @@ def _watch(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
     if report.roster_error:
         print(f"  liste extérieure illisible : {report.roster_error}")
     return 0
+
+
+def _roster(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
+    crawler = registry.crawler
+    settings_roster = registry.watch.roster
+    with (
+        httpx.Client(
+            headers={"User-Agent": crawler.user_agent}, timeout=crawler.timeout_seconds
+        ) as client,
+        closing(SqliteRepository(settings.database_path)) as repository,
+    ):
+        policy = RobotsPolicy(crawler.user_agent, crawler.min_delay_seconds, robots_fetcher(client))
+        outside = MieuxVoterRoster(
+            PoliteHttpClient(client, policy, crawler.max_redirects),
+            settings_roster.url,
+            settings_roster.label,
+        )
+        signals: list[CandidacySignals] = [
+            RosterListSignals(
+                outside,
+                source_id=settings_roster.id,
+                url=settings_roster.url,
+                confidence=Confidence[settings_roster.confidence.upper()],
+            ),
+            OwnWordsSignals(
+                repository,
+                registry.sources,
+                {CandidacyStatus(k): v for k, v in registry.watch.candidacy.own_words.items()},
+            ),
+        ]
+        reading = TrackRoster(signals=signals, store=repository, clock=SystemClock()).run(
+            registry.candidates, alert_from=_alert_from(registry)
+        )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(render_candidacy_note(reading), encoding="utf-8")
+    alerts = [s for s in reading.states if s.alert]
+    print(
+        f"Candidatures : {reading.new_observations} observation(s) nouvelle(s),"
+        f" {len(alerts)} écart(s) affiché(s), {sum(len(s.leads) for s in reading.states)}"
+        f" piste(s), {len(reading.unlisted)} déclaré(s) hors liste ; écrit dans {args.out}"
+    )
+    for state in alerts:
+        if state.alert is None:
+            continue
+        seen = state.alert.observation
+        day = seen.effective_on or "date non précisée"
+        print(f"  ÉCART {state.candidate_id} : {seen.status.value} le {day} ({seen.source_id})")
+    # A source that could not be read is a failure the morning summary must show.
+    return 1 if reading.failed_sources else 0
+
+
+def _alert_from(registry: Registry) -> Confidence:
+    return Confidence[registry.watch.candidacy.alert_from.upper()]
 
 
 def _usage(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:

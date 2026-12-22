@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from observatoire.cli import main
+from observatoire.domain.errors import AnnotationUnavailableError
 
 CANDIDATES = """
 candidates:
@@ -159,6 +160,28 @@ def test_a_batch_answered_offline_is_replayed_into_the_register_site(
     data = (workspace / "site" / "data.js").read_text(encoding="utf-8")
     assert STATEMENT["quote"] in data
     assert '"tracked": true' in data
+
+
+def test_only_a_live_model_without_an_answer_fails_the_annotation_step(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A server's first start replays recorded answers, then builds the site only if that
+    step returned 0; an expired key, on the other hand, must not read as a good morning."""
+
+    class _NoAnswer:
+        model = "model-test"
+
+        def complete(self, prompt: object, schema: object) -> object:
+            raise AnnotationUnavailableError("no answer")
+
+    monkeypatch.setenv("MISTRAL_MODEL", "model-test")
+    monkeypatch.setattr("observatoire.cli._llm_client", lambda *_: _NoAnswer())
+    legacy = _legacy_with(workspace / "l.db", AI_TEXT)
+    assert main(["import-legacy", "--database", str(legacy)]) == 0
+    assert main(["segment"]) == 0
+
+    assert main(["annotate", "--llm", "recorded"]) == 0
+    assert main(["annotate", "--llm", "mistral"]) == 1
 
 
 def test_annotate_without_what_it_needs_stops_before_any_work(
