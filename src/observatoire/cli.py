@@ -454,8 +454,11 @@ def _annotate(args: argparse.Namespace, settings: Settings, registry: Registry) 
         print(f"{len(lines)} requête(s) écrite(s) dans {args.batch_out}")
     # Passages with no usable answer are retried tomorrow, but today's run must not read
     # "ok": an expired key fails every passage, and this is the only place it shows.
-    # A batch run defers every passage on purpose: those are not failures.
-    return 1 if report.failed and not isinstance(client, BatchRequestWriter) else 0
+    # Only a live model can fail: a batch defers every passage on purpose, and a passage
+    # with no recorded answer waits, by design. The first start of a server replays
+    # recorded answers and builds the site only if this returns 0.
+    live = (args.llm or settings.llm_provider) == "mistral"
+    return 1 if live and report.failed else 0
 
 
 def _frame(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
@@ -497,7 +500,7 @@ def _frame(args: argparse.Namespace, settings: Settings, registry: Registry) -> 
         )
         usage.flush(repository)
     _print_framing(report)
-    return 0
+    return 1 if report.failed else 0
 
 
 def _score(args: argparse.Namespace, settings: Settings, registry: Registry) -> int:
@@ -585,7 +588,7 @@ def _score_all(args: argparse.Namespace, run: _Scoring) -> int:
     )
     for scale, count in sorted(report.kept.items()):
         print(f"    {scale:14} {count} score(s) gardé(s), {report.dropped.get(scale, 0)} écarté(s)")
-    return 0
+    return 1 if report.failed else 0
 
 
 def _check_consistency(args: argparse.Namespace, run: _Scoring) -> int:
@@ -610,7 +613,7 @@ def _check_consistency(args: argparse.Namespace, run: _Scoring) -> int:
             f" {found.within_one_share:>9.0%} {found.mean_gap:>12.2f}"
             + (f"   ({found.only_once} notée(s) une seule fois)" if found.only_once else "")
         )
-    return 0
+    return 1 if report.failed else 0
 
 
 def _print_framing(report: FramingReport) -> None:

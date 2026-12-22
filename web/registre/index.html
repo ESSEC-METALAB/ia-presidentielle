@@ -828,7 +828,7 @@ const I18N = {
     cmpAnd: "et", cmpClosest: "Les plus proches : {pair}", cmpFarthest: "Les plus éloignés : {pair}.", cmpExplainMany: "Proximité : l'écart moyen entre leurs notes, sur les thèmes où les deux se sont exprimés. Cela ne veut pas dire qu'ils proposent les mêmes mesures.",
     cmpAllEnc: "Tous pour encadrer", cmpAllAcc: "Tous pour accélérer", cmpAllMid: "Tous au milieu", cmpGroupEnc: "Encadrer", cmpGroupMid: "Milieu", cmpGroupAcc: "Accélérer",
     cmpNote: "Chaque barre part du milieu (3, équilibre) : vers la droite, le candidat veut accélérer ; vers la gauche, encadrer. Plus elle est longue, plus la position est marquée. Menace et opportunité : à quel point leurs déclarations présentent l'IA comme un danger, ou comme une chance, de 1 (pas du tout) à 5 (fortement) ; seules comptent les notes cohérentes avec le cadrage de la déclaration. Chaque document compte pour un. Notes attribuées automatiquement par une IA, non relues. « Données insuffisantes » : moins de 3 déclarations ou un seul document ; aucune note, aucune comparaison. Écart de moins de 0,75 point : proches ; plus de 1,75 : opposées.",
-    cmpNeg: "Contre · Encadrer", cmpPos: "Pour · Accélérer", cmpMoreThreat: "{name} y voit plus un danger", cmpMoreOpp: "{name} y voit plus une chance", cmpFrameClose: "Niveaux proches", cmpThin: "« Données insuffisantes » : moins de 3 déclarations ou un seul document.", cmpInsufficient: "données insuffisantes",
+    cmpNeg: "Contre · Encadrer", cmpPos: "Pour · Accélérer", cmpMoreThreat: "{name} y voit plus un danger", cmpMoreOpp: "{name} y voit plus une chance", cmpFrameClose: "Niveaux proches", cmpThin: "« Données insuffisantes » : moins de 3 déclarations notées, ou un seul document.", cmpInsufficient: "données insuffisantes",
     lnTitle: "Thème par thème : encadrer ou accélérer l'IA ?", lnLead: "Chaque ligne est un thème. Plus une photo est à droite, plus le candidat veut développer l'IA sur ce thème ; plus elle est à gauche, plus il veut l'encadrer. Choisissez un ou plusieurs candidats pour ne garder qu'eux.", lnFollow: "Suivre un candidat", lnAll: "Tous", lnEmpty: "aucune déclaration notée sur ce thème", lnHelp: "Notes attribuées automatiquement par une IA, non relues. Une photo n'apparaît qu'avec au moins 3 déclarations tirées d'au moins 2 documents.", lnThin: "Données insuffisantes :",
     heatCountsTitle: "Combien de déclarations", heatCountsLead: "Le nombre de déclarations sur l'IA relevées pour chaque candidat, thème par thème : on voit qui parle de quoi, et combien. La dernière colonne compte celles qui présentent l'IA comme une opportunité (en haut à gauche) ou comme une menace (en bas à droite). Cliquez sur un chiffre pour lire les déclarations.",
     framings: { opportunity: "Opportunité", threat: "Menace", both: "Opportunité et menace" }, filterFraming: "Cadrage", allFramings: "Tous",
@@ -854,7 +854,7 @@ const I18N = {
     gridLead: "Chaque candidat sur chacun des dix axes. Une couleur par axe ; le nombre de déclarations relevées figure dans la case.",
     gridCaption: "Nombre de déclarations relevées, par candidat et par axe, élection présidentielle 2027. Lignes : candidats, par ordre alphabétique. Colonnes : les dix axes de politique de l'IA.",
     thCand: "Candidat", none: "aucune position identifiée", noneShort: "aucune position", untracked: "Non suivi",
-    untrackedNote: "Aucune source n'est configurée pour ce candidat. Nous n'écoutons pas encore ; nous ne pouvons donc pas affirmer qu'il ou elle est silencieux·se.", untrackedShort: "aucune source configurée",
+    untrackedNote: "Aucune source propre à ce candidat n'est suivie, et aucune émission où il ou elle s'exprime n'a encore été lue ; nous ne pouvons donc pas affirmer qu'il ou elle est silencieux·se.", untrackedShort: "aucune source propre",
     legendCountH: "Déclarations relevées", legendCount: "Le nombre de déclarations que nous avons relevées pour ce candidat sur cet axe. C'est une mesure de ce que nous avons trouvé, pas une appréciation de la mesure annoncée : une position brève et une réforme détaillée comptent chacune pour une.", legendNoneH: "Aucune position identifiée", legendNone: "Sources vérifiées, rien trouvé sur cet axe.", legendUntrackedH: "Non suivi", legendUntracked: "Aucune source configurée. Ce n'est pas un silence.",
     readMethodo: "Lire la méthodologie", miniColTotal: "Total", miniColAxes: "Axes", cellLabel1: "déclaration", cellLabelN: "déclarations", sourcesN: "sources suivies",
     sourcesTitle: "Sources suivies", noneAxis: "Aucune position identifiée sur cet axe.", docNavLabel: "Pages de référence", dropPortrait: "Portrait", dropAside: "Photo d'archive",
@@ -909,7 +909,7 @@ const I18N = {
     cmpAnd: "and", cmpClosest: "Closest: {pair}", cmpFarthest: "Farthest apart: {pair}.", cmpExplainMany: "Closeness: the mean gap between their scores, over the topics both spoke about. It does not mean they propose the same measures.",
     cmpAllEnc: "All for restraining", cmpAllAcc: "All for accelerating", cmpAllMid: "All in the middle", cmpGroupEnc: "Restrain", cmpGroupMid: "Middle", cmpGroupAcc: "Accelerate",
     cmpNote: "Each bar starts from the middle (3, balanced): to the right, the candidate wants to accelerate; to the left, to restrain. The longer it is, the stronger the position. Threat and opportunity: how strongly their statements present AI as a danger, or as a chance, from 1 (not at all) to 5 (strongly); only scores consistent with the statement's framing count. Each document counts once. Scores given automatically by an AI, not reviewed. \"Insufficient data\": fewer than 3 statements or a single document; no score, no comparison. A gap under 0.75 point: close; over 1.75: opposed.",
-    cmpNeg: "Against · Restrain", cmpPos: "For · Accelerate", cmpMoreThreat: "{name} sees it more as a danger", cmpMoreOpp: "{name} sees it more as a chance", cmpFrameClose: "Similar levels", cmpThin: "\"Insufficient data\": fewer than 3 statements or a single document.", cmpInsufficient: "insufficient data",
+    cmpNeg: "Against · Restrain", cmpPos: "For · Accelerate", cmpMoreThreat: "{name} sees it more as a danger", cmpMoreOpp: "{name} sees it more as a chance", cmpFrameClose: "Similar levels", cmpThin: "\"Insufficient data\": fewer than 3 scored statements, or a single document.", cmpInsufficient: "insufficient data",
     lnTitle: "Topic by topic: restrain or accelerate AI?", lnLead: "Each line is a topic. The further right a photo, the more the candidate wants to develop AI on that topic; the further left, the more they want to restrain it. Pick one or more candidates to show only them.", lnFollow: "Follow a candidate", lnAll: "All", lnEmpty: "no scored statement on this topic", lnHelp: "Scores given automatically by an AI, not reviewed. A photo appears only with at least 3 statements from at least 2 documents.", lnThin: "Insufficient data:",
     heatCountsTitle: "How many statements", heatCountsLead: "The number of statements on AI recorded for each candidate, topic by topic: who talks about what, and how much. The last column counts those presenting AI as an opportunity (top left) or as a threat (bottom right). Click a number to read the statements.",
     framings: { opportunity: "Opportunity", threat: "Threat", both: "Opportunity and threat" }, filterFraming: "Framing", allFramings: "All",
@@ -935,7 +935,7 @@ const I18N = {
     gridLead: "Every candidate on each of the ten axes. One colour per axis; the cell shows how many statements were recorded.",
     gridCaption: "Number of statements recorded, per candidate and per axis, 2027 presidential election. Rows: candidates, in alphabetical order. Columns: the ten AI policy axes.",
     thCand: "Candidate", none: "no position identified", noneShort: "no position", untracked: "Not tracked",
-    untrackedNote: "No source is configured for this candidate. We are not listening yet; we therefore cannot claim that they are silent.", untrackedShort: "no source configured",
+    untrackedNote: "None of this candidate's own channels is followed, and no broadcast where they speak has been read yet; we therefore cannot claim that they are silent.", untrackedShort: "no source of their own",
     legendCountH: "Statements recorded", legendCount: "How many statements we recorded for this candidate on this axis. It measures what we found, not the merit of what was announced: a brief position and a detailed reform each count as one.", legendNoneH: "No position identified", legendNone: "Sources checked, nothing found on this axis.", legendUntrackedH: "Not tracked", legendUntracked: "No source configured. This is not silence.",
     readMethodo: "Read the methodology", miniColTotal: "Total", miniColAxes: "Axes", cellLabel1: "statement", cellLabelN: "statements", sourcesN: "tracked sources",
     sourcesTitle: "Tracked sources", noneAxis: "No position identified on this axis.", docNavLabel: "Reference pages", dropPortrait: "Portrait", dropAside: "Archive photo",
@@ -1256,6 +1256,9 @@ class Component extends DCLogic {
     // nothing itself. A cell without enough evidence has m === null and is never drawn.
     const POS = D.positions || {}, RULES = D.rules || {};
     const cellOf = (cid, axis, scale) => { const x = ((POS[cid] || {}).axes || {})[axis], v = x && x[scale]; return v && v.n ? v : null; };
+    // Something is on the register, scored or not (a party's words are not): "not enough
+    // data" for a position, never "no statement".
+    const saidOn = (cid, axis) => D.claims.some(x => x.cand === cid && x.axis === axis);
     const enoughOf = (cid, axis, scale) => { const v = cellOf(cid, axis, scale); return v && v.enough ? v : null; };
     // Several topics: equal weight per topic with enough evidence, at least minTopics.
     const combine = (cid, axes, scale) => {
@@ -1271,8 +1274,7 @@ class Component extends DCLogic {
       const placed = [], thinNames = [];
       cands.forEach(c => {
         const v = cellOf(c.id, a.id, "orientation");
-        if (!v) return;
-        if (v.enough) placed.push({ c, n: v.n, m: v.m }); else thinNames.push(c.last);
+        if (v && v.enough) placed.push({ c, n: v.n, m: v.m }); else if (saidOn(c.id, a.id)) thinNames.push(c.last);
       });
       const dots = placed.map((p, i) => {
         const c = p.c, isFocus = lnFocus.includes(c.id), thin = false, left = (p.m - 1) / 4 * 100;
@@ -1422,7 +1424,7 @@ class Component extends DCLogic {
     });
     const cmpReady = cmpSel.length >= 2;
     const cmpAvg = (id, axis) => enoughOf(id, axis, "orientation");
-    const cmpThinAt = (id, axis) => { const v = cellOf(id, axis, "orientation"); return !!v && !v.enough; };
+    const cmpThinAt = (id, axis) => { return saidOn(id, axis) && !cmpAvg(id, axis); };
     const cmpCounts = { close: 0, some: 0, far: 0 };
     // Diverging bars: each starts on the middle axis; left is negative (restrain, threat),
     // right positive (accelerate, opportunity). A score of 3 on Restrain/Accelerate is no bar.

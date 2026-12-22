@@ -127,3 +127,11 @@ def test_a_candidate_with_only_party_statements_has_no_position() -> None:
     found = positions(party, NAMES, RULES)["camille-exemple"]
 
     assert not found.overall["orientation"].enough
+
+
+def test_a_document_on_two_topics_counts_once_in_the_overall_documents() -> None:
+    statements = [_said(axis, f"d{i}", 3) for axis in ("a", "b") for i in range(3)]
+
+    overall = positions(statements, NAMES, RULES)["camille-exemple"].overall["orientation"]
+
+    assert (overall.mean, overall.statements, overall.documents) == (3.0, 6, 3)

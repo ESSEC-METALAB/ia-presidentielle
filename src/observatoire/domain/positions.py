@@ -29,7 +29,7 @@ The rules, each one published on the methodology page (config/scoring.yaml):
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -144,7 +144,11 @@ def _candidate(
             for scale in ("orientation", "concreteness")
         }
     overall = {
-        scale: combine_topics((cells[scale] for cells in by_axis.values()), rules)
+        # A document that covers three topics is one document, not three.
+        scale: replace(
+            combine_topics((cells[scale] for cells in by_axis.values()), rules),
+            documents=len(_by_document(own, scale)),
+        )
         for scale in ("orientation", "concreteness")
     }
     framing, set_aside = {}, 0

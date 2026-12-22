@@ -16,7 +16,7 @@ from observatoire.domain.models import (
     Source,
     TrustLevel,
 )
-from observatoire.domain.register import Register
+from observatoire.domain.register import Register, RegisterCandidate
 from observatoire.services.ai_relevance import RelevanceSettings, TermRelevanceFilter
 from observatoire.services.dedup import content_hash
 from support import FrozenClock, InMemoryStore, candidate, document, source
@@ -180,6 +180,15 @@ def test_a_person_without_an_enabled_source_is_not_monitored() -> None:
 
     monitored = {c.candidate.id: c.monitored for c in register.candidates}
     assert monitored == {"camille-exemple": True, "x-y": False}
+
+
+def test_media_channels_alone_do_not_make_a_person_monitored_until_one_is_read() -> None:
+    channel = FEED.model_copy(update={"kind": "media"})
+    waiting = RegisterCandidate(candidate=candidate(), sources=(channel,))
+
+    assert not waiting.monitored
+    assert waiting.model_copy(update={"heard": True}).monitored
+    assert RegisterCandidate(candidate=candidate(), sources=(channel, FEED)).monitored
 
 
 def test_press_never_becomes_a_statement() -> None:

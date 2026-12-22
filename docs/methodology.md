@@ -212,7 +212,7 @@ fois. Taille des points du nuage fixe : elle suivait le volume collecté.
 (communiqué, blog de parti) ne sont plus notées : le blog du PCF portait des notes
 attribuées à Fabien Roussel. (2) Les chaînes YouTube ne sont plus `trust_confirmed` :
 le niveau 1 d'une vidéo dépend de qui parle, pas de la chaîne. Un modèle le vérifie sur
-un extrait de la transcription, ce qui ne suffit pas à le confirmer : un éditeur tranche. (3) La preuve qui nomme une voix doit se trouver dans ses propres tours de
+un extrait de la transcription, ce qui ne suffit pas à le confirmer : le site affiche « non confirmé ». (3) La preuve qui nomme une voix doit se trouver dans ses propres tours de
 parole ou dans le tour qui précède l'un d'eux (« Camille Exemple, bonsoir ») ; un nom
 cité ailleurs dans l'émission ne désignait que la personne évoquée.
 

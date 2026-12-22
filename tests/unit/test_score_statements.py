@@ -144,6 +144,31 @@ def test_the_register_shows_the_latest_scores() -> None:
     assert [s.score for s in shown.scores] == [4]
 
 
+def _saved(entry: RegisterEntry, version: str, day: int, score: int) -> StatementScore:
+    return StatementScore(
+        key=framing_key(entry.annotation.segment_id, entry.annotation.quote),
+        scorer_version=version,
+        scored_at=datetime(2026, 11, day, tzinfo=UTC),
+        scores=(
+            ScaleScore(
+                scale="orientation", score=score, reason_fr="R", reason_en="R", evidence="IA"
+            ),
+        ),
+    )
+
+
+def test_a_new_scorer_cut_short_does_not_empty_the_register() -> None:
+    entries = tuple(_entry(f"{QUOTE} {i}") for i in range(10))
+    old = [_saved(e, "s1", 1, 2) for e in entries]
+
+    after_one = _scored(entries, [*old, _saved(entries[0], "s2", 2, 5)])
+    after_nine = _scored(entries, [*old, *(_saved(e, "s2", 2, 5) for e in entries[:9])])
+
+    # One grid at a time, and the old one until the new has read most of the register.
+    assert [s.score for e in after_one for s in e.scores] == [2] * 10
+    assert [s.score for e in after_nine for s in e.scores] == [5] * 9
+
+
 def test_the_scales_of_the_configuration_are_written_into_the_prompt() -> None:
     class _Client:
         model = "m"

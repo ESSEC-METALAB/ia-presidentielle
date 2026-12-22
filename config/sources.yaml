@@ -38,7 +38,7 @@ social:
 # (src/observatoire/adapters/sources/youtube_reader.py).
 # Not `trust_confirmed` (changed on 2026-12-21): a channel being the candidate's does not
 # make every word in its videos theirs; the speech check reads a sample of each
-# transcript, not all of it. An editor confirms video by video.
+# transcript, not all of it. The site therefore marks these statements "non confirmé".
 youtube:
   lookback_days: 3
   daily_max_items: 5
